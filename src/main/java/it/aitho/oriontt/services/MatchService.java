@@ -33,16 +33,6 @@ public class MatchService {
         this.matchSetRepository = matchSetRepository;
     }
 
-    // Cerca una partita per id.
-    // Chi decide l'errore?
-    // - /api/matches/cocco (o 1.5) → Spring non riesce a convertire in Long:
-    //   risponde subito 400 e questo method NON viene chiamato
-    // - /api/matches/0 o /api/matches/-1 → la conversione riesce, arriva qui:
-    //   l'if sotto risponde 400 Bad Request
-    // - /api/matches/90 → la conversione riesce, arriva qui, ma la partita non esiste:
-    //   orElseThrow risponde 404 Not Found
-
-
     // Restituisce tutte le partite della tabella matches
     public List<Match> getAllMatches() {
         return matchRepository.findAll();   // già pronto in JpaRepository: SELECT * FROM matches
