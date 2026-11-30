@@ -8,7 +8,6 @@ import it.aitho.oriontt.entities.MatchStatus;
 import it.aitho.oriontt.entities.Player;
 import it.aitho.oriontt.repositories.MatchRepository;
 import it.aitho.oriontt.repositories.MatchSetRepository;
-import it.aitho.oriontt.repositories.PlayerRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,17 +19,15 @@ import java.util.List;
 @Service
 public class MatchService {
 
-    // Repository che legge la tabella matches
     private final MatchRepository matchRepository;
-    private final PlayerRepository playerRepository;
     private final MatchSetRepository matchSetRepository;
+    private final PlayerService playerService;
 
-    // Costruttore: Spring passa qui il MatchRepository che ha già creato (constructor injection)
-    public MatchService(MatchRepository matchRepository, PlayerRepository playerRepository, MatchSetRepository matchSetRepository) {
-        // Salva il repository nel campo final, così i method del Service possono usarlo
+    // Costruttore: Spring passa qui i Repository e il PlayerService (constructor injection)
+    public MatchService(MatchRepository matchRepository, MatchSetRepository matchSetRepository, PlayerService playerService) {
         this.matchRepository = matchRepository;
-        this.playerRepository = playerRepository;
         this.matchSetRepository = matchSetRepository;
+        this.playerService = playerService;
     }
 
     // Restituisce tutte le partite della tabella matches
@@ -55,8 +52,9 @@ public class MatchService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Players must be different");
 
         }
-        Player player1 = playerRepository.findById(request.getPlayer1Id()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
-        Player player2 = playerRepository.findById(request.getPlayer2Id()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
+        // 404 se uno dei due player non esiste (controllo dentro PlayerService)
+        Player player1 = playerService.getPlayerOrThrow(request.getPlayer1Id());
+        Player player2 = playerService.getPlayerOrThrow(request.getPlayer2Id());
 
         // deve creare un match nel database
         Match match = new Match();

@@ -29,6 +29,13 @@ public class PlayerService {
         this.matchRepository = matchRepository;
     }
 
+    // Cerca un player per id: se non esiste → 404.
+    // public: lo usa anche MatchService (createMatch), così il messaggio d'errore è scritto in UN solo punto
+    public Player getPlayerOrThrow(Long id) {
+        return playerRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
+    }
+
     // GET /api/players → tutti i giocatori come DTO
     public List<PlayerDTO> getAllPlayers() {
         List<Player> players = playerRepository.findAll();   // SELECT * FROM players
@@ -44,7 +51,7 @@ public class PlayerService {
     // PATCH /api/players/{id} → aggiorna l'email
     // 404 se il giocatore non esiste; email salvata in minuscolo
     public PlayerDTO updateEmailPlayer(Long id, String email) {
-        Player player = playerRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
+        Player player = getPlayerOrThrow(id);
 
         player.getAccount().setEmail(email.trim().toLowerCase());   // sanificazione: tutto minuscolo
         playerRepository.save(player);          // ha già un id → UPDATE
@@ -63,7 +70,7 @@ public class PlayerService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid player id");
         }
         //dichiarazione di variabile player locale con inizializzazione
-        Player player = playerRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
+        Player player = getPlayerOrThrow(id);
         return new PlayerProfileDTO(player.getId(), player.getAccount().getFirstName(), player.getAccount().getLastName(), player.getAccount().getFitetCardNumber(), buildMatchSummaries(id));
     }
 
