@@ -41,11 +41,6 @@ public class PlayerService {
         return result;
     }
 
-    // POST /api/players → salva un nuovo giocatore
-    public Player createPlayer(Player player) {
-        return playerRepository.save(player);   // nessun id → INSERT
-    }
-
     // PATCH /api/players/{id} → aggiorna l'email
     // 404 se il giocatore non esiste; email salvata in minuscolo
     public PlayerDTO updateEmailPlayer(Long id, String email) {

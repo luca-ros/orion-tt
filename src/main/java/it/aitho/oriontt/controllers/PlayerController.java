@@ -4,7 +4,6 @@ import it.aitho.oriontt.dto.EmailUpdateDTO;
 import it.aitho.oriontt.dto.MatchSummaryDTO;
 import it.aitho.oriontt.dto.PlayerDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
-import it.aitho.oriontt.entities.Player;
 import it.aitho.oriontt.services.PlayerService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -53,12 +52,6 @@ public class PlayerController {
         return playerService.getAllPlayers();
         // chiamo il method del Service: Controller → Service → Repository
         // () obbligatorie: senza parentesi Java cerca un campo, non un method
-    }
-
-    // POST new Player  /api/players
-    @PostMapping
-    public Player createPlayer(@RequestBody Player player){
-        return playerService.createPlayer(player);
     }
 
     // PATCH update email

@@ -2,8 +2,6 @@ package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.PlayerDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
-import it.aitho.oriontt.entities.Account;
-import it.aitho.oriontt.entities.Player;
 import it.aitho.oriontt.services.PlayerService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,9 +14,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -53,34 +51,6 @@ public class PlayerControllerTest {
         when(playerService.getAllPlayers()).thenReturn(List.of());
         mockMvc.perform(get("/api/players")).andExpect(status().isOk())   // 200
                 .andExpect(jsonPath("$").isEmpty());                      // $ = tutto il JSON: deve essere []
-    }
-
-
-    // Test del Controller: POST /api/players
-    // Controller VERO + Service FINTO (@MockitoBean)
-    // verifica che il Controller legga il JSON dal body e restituisca il giocatore salvato
-    @Test
-    void createPlayer() throws Exception {
-
-        // giocatore come lo restituisce il Service finto: già salvato, con id e account
-        Account account = new Account();
-        account.setFirstName("Chissu");
-        account.setLastName("Essere");
-        account.setEmail("aitho@test1.it");
-
-        Player savedPlayer = new Player();
-        savedPlayer.setId(8L);
-        savedPlayer.setAccount(account);
-        when(playerService.createPlayer(any(Player.class))).thenReturn(savedPlayer);
-
-        mockMvc.perform(post("/api/players").contentType(MediaType.APPLICATION_JSON).content("{\"firstName\": \"Chissu\", \"lastName\": \"Essere\", \"email\": \"aitho@test1.it\"}"))
-                .andExpect(status().isOk())                                   // oggi il POST risponde 200 (non ancora 201)
-                .andExpect(jsonPath("$.id").value(8))                         // id del giocatore salvato
-                // POST /api/players restituisce ancora l'Entity Player → nome ed email stanno dentro "account"
-                // (lo cambiamo col punto 6: POST con DTO)
-                .andExpect(jsonPath("$.account.firstName").value("Chissu"))
-                .andExpect(jsonPath("$.account.lastName").value("Essere"))
-                .andExpect(jsonPath("$.account.email").value("aitho@test1.it"));
     }
 
     // #2

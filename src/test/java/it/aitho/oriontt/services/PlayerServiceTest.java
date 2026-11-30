@@ -57,32 +57,6 @@ public class PlayerServiceTest {
         assertTrue(result.isEmpty()); // vero se la lista non ha elementi
     }
 
-    // POST /api/players
-    @Test
-    void createPlayer() {
-        // Player da salvare (senza id), con il suo account
-        Account account = new Account();
-        account.setFirstName("Chissu");
-        account.setLastName("Essere");
-        Player player = new Player();
-        player.setAccount(account);
-
-        // Player come lo restituisce il Repository finto: stesso account, ma con id
-        Player savedPlayer = new Player();
-        savedPlayer.setId(8L);
-        savedPlayer.setAccount(account);
-
-        when(playerRepository.save(player)).thenReturn(savedPlayer);
-
-        // Act
-        Player result = playerService.createPlayer(player);
-
-        // Assert: il Service restituisce il giocatore salvato, con id, first name e last name
-        assertEquals(8L, result.getId());
-        assertEquals("Chissu", result.getAccount().getFirstName());
-        assertEquals("Essere", result.getAccount().getLastName());
-    }
-
     // PATCH /api/players/{id}/email   ← verifica l'URL esatto nel tuo Controller
     @Test
     void updateEmailPlayer() {
