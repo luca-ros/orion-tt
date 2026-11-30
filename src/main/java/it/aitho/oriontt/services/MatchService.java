@@ -143,19 +143,9 @@ public class MatchService {
         openSet.setPlayer2Points(p2);
         matchSetRepository.save(openSet);   // ha già un id → UPDATE
 
-        // blocco 6: conto i set vinti da ciascun giocatore
-        int setsWonP1 = 0;
-        int setsWonP2 = 0;
-
-        // per ogni set della partita (ora sono tutti chiusi, compreso quello appena salvato)
-        for (MatchSet s : match.getMatchSets()) {
-            // chi ha più punti nel set ha vinto quel set (es. 11-7 → player 1)
-            if (s.getPlayer1Points() > s.getPlayer2Points()) {
-                setsWonP1++;   // ++ = aggiungi 1
-            } else {
-                setsWonP2++;
-            }
-        }
+        // blocco 6: conto i set vinti da ciascun giocatore (il calcolo lo fa la partita stessa)
+        int setsWonP1 = match.countSetsWonByPlayer1();
+        int setsWonP2 = match.countSetsWonByPlayer2();
 
         // blocco 7: partita finita o set successivo?
         if (setsWonP1 == 3 || setsWonP2 == 3) {

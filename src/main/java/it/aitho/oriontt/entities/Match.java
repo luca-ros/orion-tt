@@ -116,4 +116,34 @@ public class Match {
     public void setFinishedAt(LocalDateTime finishedAt) {
         this.finishedAt = finishedAt;
     }
+
+    // ===== Conteggio set vinti (usato da MatchService e PlayerService) =====
+    // nomi senza "get" davanti: così JPA e Jackson non li scambiano per campi da salvare/mostrare
+
+    // set vinti da player1
+    public int countSetsWonByPlayer1() {
+        return countSetsWon(true);
+    }
+
+    // set vinti da player2
+    public int countSetsWonByPlayer2() {
+        return countSetsWon(false);
+    }
+
+    // private: la logica vera, scritta UNA volta
+    private int countSetsWon(boolean forPlayer1) {
+        int count = 0;
+        for (MatchSet set : matchSets) {
+            int p1 = set.getPlayer1Points();
+            int p2 = set.getPlayer2Points();
+            if (p1 == p2) {
+                continue;                          // set aperto (0-0): non lo ha vinto nessuno
+            }
+            boolean player1WonSet = p1 > p2;
+            if (player1WonSet == forPlayer1) {     // il vincitore del set è quello che sto contando?
+                count++;
+            }
+        }
+        return count;
+    }
 }

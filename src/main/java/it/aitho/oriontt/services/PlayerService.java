@@ -4,7 +4,6 @@ import it.aitho.oriontt.dto.MatchSummaryDTO;
 import it.aitho.oriontt.dto.PlayerDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
 import it.aitho.oriontt.entities.Match;
-import it.aitho.oriontt.entities.MatchSet;
 import it.aitho.oriontt.entities.Player;
 import it.aitho.oriontt.repositories.MatchRepository;
 import it.aitho.oriontt.repositories.PlayerRepository;
@@ -121,23 +120,9 @@ public class PlayerService {
                 won = false;                                  // ha vinto l'avversario
             }
 
-            int setsWon = 0;
-            int opponentSetsWon = 0;
-
-            // ciclo INTERNO: i set di questa partita
-            for (MatchSet set : match.getMatchSets()) {
-                int myPoints = isPlayer1 ? set.getPlayer1Points() : set.getPlayer2Points();
-                int opponentPoints = isPlayer1 ? set.getPlayer2Points() : set.getPlayer1Points();
-
-                if (myPoints == opponentPoints) {
-                    continue;                                 // set ancora 0-0 (aperto): non conta
-                }
-                if (myPoints > opponentPoints) {
-                    setsWon++;
-                } else {
-                    opponentSetsWon++;
-                }
-            }
+            // set vinti: se io sono player1 i miei sono quelli di player1, altrimenti quelli di player2
+            int setsWon = isPlayer1 ? match.countSetsWonByPlayer1() : match.countSetsWonByPlayer2();
+            int opponentSetsWon = isPlayer1 ? match.countSetsWonByPlayer2() : match.countSetsWonByPlayer1();
 
             // creo il DTO con i dati di questa partita
             MatchSummaryDTO dto = new MatchSummaryDTO(
