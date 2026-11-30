@@ -2,6 +2,7 @@ package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.AccountDTO;
 import it.aitho.oriontt.dto.RegisterRequestDTO;
+import it.aitho.oriontt.dto.UpdateStatusRequestDTO;
 import it.aitho.oriontt.services.AccountService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +22,13 @@ public class AccountController {
     @ResponseStatus(HttpStatus.CREATED)   // 201 invece di 200: è stata creata una risorsa nuova
     public AccountDTO register(@RequestBody RegisterRequestDTO request) {   // @RequestBody: legge il JSON dal Body e riempie il DTO
         return accountService.register(request);   // il Controller non decide nulla: passa tutto al Service
+    }
+
+    // PATCH /api/accounts/5/status  con Body { "status": "APPROVED" } o { "status": "REJECTED" }
+    // PATCH: modifico solo una parte (lo status) di una risorsa che esiste già
+    @PatchMapping("/{id}/status")
+    public AccountDTO updateStatus(@PathVariable Long id, @RequestBody UpdateStatusRequestDTO request) {
+        return accountService.updateStatus(id, request.getStatus());   // tutta la logica nel Service
     }
 
 }

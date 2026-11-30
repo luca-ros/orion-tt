@@ -58,6 +58,14 @@
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- Solo la parte "crypto" di Spring Security: BCrypt per fare l'hash delle password.
+     NON tutto Spring Security (quello bloccherebbe tutti gli endpoint). Versione gestita da Spring Boot -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
     </dependencies>
 
     <build>

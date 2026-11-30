@@ -1,18 +1,22 @@
 package it.aitho.oriontt.dto;
 
+import it.aitho.oriontt.entities.AccountStatus;
+
 public class AccountDTO {
     private Long id;          // serve al frontend per scegliere il giocatore (es. POST /api/matches)
     private String firstName;
     private String lastName;
     private String email;
     private String fitetCardNumber;
+    private AccountStatus status;
 
-    public AccountDTO(Long id, String firstName, String lastName, String email, String fitetCardNumber) {
+    public AccountDTO(Long id, String firstName, String lastName, String email, String fitetCardNumber, AccountStatus status) {
         this.id = id;
         this.firstName = firstName;
         this.lastName = lastName;
         this.email = email;
         this.fitetCardNumber = fitetCardNumber;
+        this.status = status;
     }
 
     public Long getId() {
@@ -49,5 +53,9 @@ public class AccountDTO {
 
     public String getFitetCardNumber() {
         return fitetCardNumber;
+    }
+
+    public AccountStatus getStatus() {
+        return status;
     }
 }

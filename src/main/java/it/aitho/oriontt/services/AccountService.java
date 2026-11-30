@@ -5,18 +5,37 @@ import it.aitho.oriontt.dto.RegisterRequestDTO;
 import it.aitho.oriontt.entities.Account;
 import it.aitho.oriontt.entities.AccountRole;
 import it.aitho.oriontt.entities.AccountStatus;
+import it.aitho.oriontt.entities.Player;
 import it.aitho.oriontt.repositories.AccountRepository;
+import it.aitho.oriontt.repositories.PlayerRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.security.SecureRandom;
 
 @Service
 public class AccountService {
 
-    private final AccountRepository accountRepository;
+    // caratteri della password generata: senza 0/O e 1/l/I, che si confondono quando li leggi
+    private static final String PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+    private static final int PASSWORD_LENGTH = 10;
 
-    public AccountService(AccountRepository accountRepository) {
+    private final AccountRepository accountRepository;
+    private final PlayerRepository playerRepository;   // serve per creare il Player all'approvazione
+    private final PasswordEncoder passwordEncoder;     // BCrypt, creato in PasswordConfig
+    private final EmailService emailService;
+    private final SecureRandom random = new SecureRandom();   // generatore casuale "sicuro" (non prevedibile)
+
+    // constructor injection: Spring passa tutto quello che serve
+    public AccountService(AccountRepository accountRepository, PlayerRepository playerRepository,
+                          PasswordEncoder passwordEncoder, EmailService emailService) {
         this.accountRepository = accountRepository;
+        this.playerRepository = playerRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.emailService = emailService;
     }
 
     // POST iscrizione: crea un account PENDING (ruolo PLAYER, senza password)
@@ -39,11 +58,65 @@ public class AccountService {
         account.setFitetCardNumber(request.getFitetCardNumber());
 
         accountRepository.save(account);    // id null → INSERT nel DB
-        return filterEntityToDTO(account);  // Account → AccountDTO per la risposta
+        return toDTO(account);              // Account → AccountDTO per la risposta
     }
 
-    private AccountDTO filterEntityToDTO(Account account) {
-        return new AccountDTO(account.getId(), account.getFirstName(), account.getLastName(), account.getEmail(), account.getFitetCardNumber());
+    // PATCH /api/accounts/{id}/status → approva o rifiuta un'iscrizione
+    // @Transactional: UPDATE dell'account + INSERT del player valgono come UN'unica operazione
+    // (se una fallisce, il database torna com'era)
+    @Transactional
+    public AccountDTO updateStatus(Long id, AccountStatus newStatus) {
+
+        // 1. 404 se l'account non esiste
+        Account account = accountRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+
+        // 2. 400 se lo status nel body manca o è PENDING (si può solo approvare o rifiutare)
+        if (newStatus == null || newStatus == AccountStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status must be APPROVED or REJECTED");
+        }
+
+        // 3. 409 se l'account è già stato approvato o rifiutato
+        if (account.getStatus() != AccountStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already " + account.getStatus());
+        }
+
+        if (newStatus == AccountStatus.APPROVED) {
+            // 4a. APPROVATO
+            String password = generatePassword();                        // in chiaro: solo per l'email
+            account.setPasswordHash(passwordEncoder.encode(password));   // nel DB va SOLO l'hash
+            account.setStatus(AccountStatus.APPROVED);
+            accountRepository.save(account);                             // ha già un id → UPDATE
+
+            // il Player nasce qui, collegato all'account appena approvato
+            Player player = new Player();
+            player.setAccount(account);
+            playerRepository.save(player);                               // nessun id → INSERT
+
+            emailService.sendApprovalEmail(account.getEmail(), account.getFirstName(), password);
+        } else {
+            // 4b. RIFIUTATO
+            account.setStatus(AccountStatus.REJECTED);
+            accountRepository.save(account);
+            emailService.sendRejectionEmail(account.getEmail(), account.getFirstName());
+        }
+
+        return toDTO(account);
     }
 
+    // genera una password casuale di PASSWORD_LENGTH caratteri presi da PASSWORD_CHARS
+    private String generatePassword() {
+        StringBuilder password = new StringBuilder();   // StringBuilder: per costruire una String pezzo per pezzo
+        for (int i = 0; i < PASSWORD_LENGTH; i++) {
+            int index = random.nextInt(PASSWORD_CHARS.length());   // posizione casuale da 0 a lunghezza-1
+            password.append(PASSWORD_CHARS.charAt(index));
+        }
+        return password.toString();
+    }
+
+    // Account (Entity) → AccountDTO, in UN solo punto
+    private AccountDTO toDTO(Account account) {
+        return new AccountDTO(account.getId(), account.getFirstName(), account.getLastName(),
+                account.getEmail(), account.getFitetCardNumber(), account.getStatus());
+    }
 }
