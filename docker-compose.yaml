@@ -1,0 +1,32 @@
+# Avvia 2 container collegati: db (MySQL) + backend (Orion TT)
+services:
+
+  db:
+    image: mysql:8.4                      # immagine ufficiale MySQL, già pronta
+    environment:
+      MYSQL_DATABASE: orion_tt            # crea il database al primo avvio
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD} # password letta dal file .env (MAI scritta qui)
+    volumes:
+      - db-data:/var/lib/mysql            # i dati restano anche se il container si spegne
+    healthcheck:                          # "MySQL è pronto?" → il backend aspetta finché non lo è
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      retries: 10
+    # nessuna "ports": MySQL NON è raggiungibile da fuori, solo dal backend
+
+  backend:
+    build: .                              # costruisce l'immagine dal Dockerfile in questa cartella
+    ports:
+      - "8080:8080"                       # porta del PC/server : porta del container
+    environment:
+      # "db" = nome del servizio sopra: dentro Docker i container si trovano per nome
+      DB_URL: jdbc:mysql://db:3306/orion_tt
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+    depends_on:
+      db:
+        condition: service_healthy        # parte solo quando il healthcheck di db è ok
+
+volumes:
+  db-data:                                # spazio su disco gestito da Docker per i dati MySQL

@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# file con le password per Docker: mai su GitHub
+.env
