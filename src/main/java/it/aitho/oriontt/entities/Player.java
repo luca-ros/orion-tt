@@ -12,8 +12,8 @@ public class Player {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @OneToOne
-    @JoinColumn(name = "account_id", unique = true)
+    @OneToOne(optional = false)
+    @JoinColumn(name = "account_id", unique = true, nullable = false)
     private Account account;
 
     // costruttore vuoto: serve a JPA/Hibernate per creare l'oggetto Player
