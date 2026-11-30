@@ -1,12 +1,14 @@
 package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.CreateMatchRequestDTO;
+import it.aitho.oriontt.dto.MatchDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.services.MatchService;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;   // ← serve per List<Match>
+import java.util.ArrayList;
+import java.util.List;   // ← serve per List<MatchDTO>
 
 // Autorizza le chiamate dal frontend React in sviluppo (Vite gira su localhost:5173)
 // Senza questa riga il browser blocca le richieste: porte diverse = "origini" diverse
@@ -23,39 +25,48 @@ public class MatchController {
         this.matchService = matchService;
     }
 
+    // Il Service lavora con le Entity (Match); il Controller, prima di rispondere,
+    // le converte in MatchDTO con MatchDTO.from(...) → nel JSON esce solo quello che decide il DTO
+    // (niente email, ruolo, status o tessera degli account)
+
     // GET /api/matches → tutte le partite
-    @GetMapping                          // vuota: l'URL resta /api/matches
-    public List<Match> getAllMatches() { // List = tante partite, non una
-        return matchService.getAllMatches();
+    @GetMapping                             // vuota: l'URL resta /api/matches
+    public List<MatchDTO> getAllMatches() { // List = tante partite, non una
+        List<MatchDTO> result = new ArrayList<>();
+        // per ogni Match (Entity) che arriva dal Service, creo il suo MatchDTO
+        for (Match match : matchService.getAllMatches()) {
+            result.add(MatchDTO.from(match));
+        }
+        return result;
     }
 
     // GET /api/matches/1 → {id} è la parte variabile dell'indirizzo
     @GetMapping("/{id}")
-    public Match getMatch(@PathVariable Long id) {   // legge "1" dall'URL e lo converte in Long
+    public MatchDTO getMatch(@PathVariable Long id) {   // legge "1" dall'URL e lo converte in Long
         // il Service controlla l'id: 400 se ≤ 0, 404 se la partita non esiste
-        return matchService.getMatchById(id);
+        return MatchDTO.from(matchService.getMatchById(id));
     }
 
     // POST /api/matches → crea una partita SCHEDULED, restituisce il suo id
     @PostMapping
     public Long createMatch(@RequestBody CreateMatchRequestDTO request) {
-        return matchService.createMatch(request);
+        return matchService.createMatch(request);   // invariato: restituisce solo l'id
     }
 
     // POST /api/matches/6/start → AVVIO PARTITA: la mette IN_PROGRESS e crea il primo set vuoto
     @PostMapping("/{id}/start")
-    public Match startMatch(@PathVariable Long id) {
-        return matchService.startMatch(id);
+    public MatchDTO startMatch(@PathVariable Long id) {
+        return MatchDTO.from(matchService.startMatch(id));
     }
 
     // PATCH /api/matches/6/sets/1  con Body { "player1Points": 11, "player2Points": 7 }
     @PatchMapping("/{id}/sets/{setNumber}")
-    public Match updateSet(
+    public MatchDTO updateSet(
             @PathVariable Long id,
             @PathVariable Integer setNumber,
             @RequestBody UpdateSetRequestDTO request
     ) {
-        // Passa tutto al Service
-        return matchService.updateSet(id, setNumber, request);
+        // Passa tutto al Service, poi converte il risultato in DTO
+        return MatchDTO.from(matchService.updateSet(id, setNumber, request));
     }
 }

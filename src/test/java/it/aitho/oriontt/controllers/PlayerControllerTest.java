@@ -2,6 +2,7 @@ package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.PlayerDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
+import it.aitho.oriontt.entities.Account;
 import it.aitho.oriontt.entities.Player;
 import it.aitho.oriontt.services.PlayerService;
 import org.junit.jupiter.api.Test;
@@ -61,20 +62,25 @@ public class PlayerControllerTest {
     @Test
     void createPlayer() throws Exception {
 
-        // giocatore come lo restituisce il Service finto: già salvato, con id
+        // giocatore come lo restituisce il Service finto: già salvato, con id e account
+        Account account = new Account();
+        account.setFirstName("Chissu");
+        account.setLastName("Essere");
+        account.setEmail("aitho@test1.it");
+
         Player savedPlayer = new Player();
         savedPlayer.setId(8L);
-        savedPlayer.getAccount().setFirstName("Chissu");
-        savedPlayer.getAccount().setLastName("Essere");
-        savedPlayer.getAccount().setEmail("aitho@test1.it");
+        savedPlayer.setAccount(account);
         when(playerService.createPlayer(any(Player.class))).thenReturn(savedPlayer);
 
         mockMvc.perform(post("/api/players").contentType(MediaType.APPLICATION_JSON).content("{\"firstName\": \"Chissu\", \"lastName\": \"Essere\", \"email\": \"aitho@test1.it\"}"))
-                .andExpect(status().isOk())                          // oggi il POST risponde 200 (non ancora 201)
-                .andExpect(jsonPath("$.id").value(8))                // id del giocatore salvato
-                .andExpect(jsonPath("$.firstName").value("Chissu"))  // nome
-                .andExpect(jsonPath("$.lastName").value("Essere"))   // cognome
-                .andExpect(jsonPath("$.email").value("aitho@test1.it")); // email
+                .andExpect(status().isOk())                                   // oggi il POST risponde 200 (non ancora 201)
+                .andExpect(jsonPath("$.id").value(8))                         // id del giocatore salvato
+                // POST /api/players restituisce ancora l'Entity Player → nome ed email stanno dentro "account"
+                // (lo cambiamo col punto 6: POST con DTO)
+                .andExpect(jsonPath("$.account.firstName").value("Chissu"))
+                .andExpect(jsonPath("$.account.lastName").value("Essere"))
+                .andExpect(jsonPath("$.account.email").value("aitho@test1.it"));
     }
 
     // #2

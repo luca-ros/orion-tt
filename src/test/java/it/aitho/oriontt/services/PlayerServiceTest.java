@@ -2,6 +2,7 @@ package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.PlayerDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
+import it.aitho.oriontt.entities.Account;
 import it.aitho.oriontt.entities.Player;
 import it.aitho.oriontt.repositories.MatchRepository;
 import it.aitho.oriontt.repositories.PlayerRepository;
@@ -59,16 +60,17 @@ public class PlayerServiceTest {
     // POST /api/players
     @Test
     void createPlayer() {
-        // Arrange: giocatore come arriva da Postman (senza id)
+        // Player da salvare (senza id), con il suo account
+        Account account = new Account();
+        account.setFirstName("Chissu");
+        account.setLastName("Essere");
         Player player = new Player();
-        player.getAccount().setFirstName("Chissu");
-        player.getAccount().setLastName("Essere");
+        player.setAccount(account);
 
-        // giocatore dopo il salvataggio nel DB: ha l'id
+        // Player come lo restituisce il Repository finto: stesso account, ma con id
         Player savedPlayer = new Player();
         savedPlayer.setId(8L);
-        savedPlayer.getAccount().setFirstName("Chissu");
-        savedPlayer.getAccount().setLastName("Essere");
+        savedPlayer.setAccount(account);
 
         when(playerRepository.save(player)).thenReturn(savedPlayer);
 
@@ -139,11 +141,16 @@ public class PlayerServiceTest {
 
     // helper method: Player finto riusato in più test
     private Player getPlayerMock() {
+        // 1. prima l'Account: nome, cognome e tessera ora stanno qui
+        Account account = new Account();
+        account.setFirstName("Long");
+        account.setLastName("Ma");
+        account.setFitetCardNumber("IT12345");
+
+        // 2. poi il Player, collegato all'account
         Player player = new Player();
         player.setId(1L);
-        player.getAccount().setFirstName("Long");
-        player.getAccount().setLastName("Ma");
-        player.getAccount().setFitetCardNumber("IT12345");
+        player.setAccount(account);   // senza questa riga getAccount() restituisce null
         return player;
     }
 }
