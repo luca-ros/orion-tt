@@ -1,13 +1,11 @@
 package it.aitho.oriontt.controllers;
 
-
 import it.aitho.oriontt.dto.AccountDTO;
 import it.aitho.oriontt.dto.RegisterRequestDTO;
 import it.aitho.oriontt.services.AccountService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
-@CrossOrigin(origins = "http://localhost:5173")   // autorizza le chiamate dal frontend React
 @RestController
 @RequestMapping("/api/accounts")
 public class AccountController {
