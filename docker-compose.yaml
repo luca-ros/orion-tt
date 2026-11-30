@@ -3,6 +3,7 @@ services:
 
   db:
     image: mysql:8.4                      # immagine ufficiale MySQL, già pronta
+    restart: unless-stopped               # se il PC si riavvia, il container riparte da solo
     environment:
       MYSQL_DATABASE: orion_tt            # crea il database al primo avvio
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD} # password letta dal file .env (MAI scritta qui)
@@ -16,8 +17,11 @@ services:
 
   backend:
     build: .                              # costruisce l'immagine dal Dockerfile in questa cartella
+    restart: unless-stopped               # riparte da solo dopo un riavvio (a meno che non l'hai fermato tu)
     ports:
-      - "8080:8080"                       # porta del PC/server : porta del container
+      # 127.0.0.1 = la porta 8080 è aperta SOLO sul PC stesso, non agli altri dispositivi del wifi.
+      # Da internet si entra solo passando dal tunnel Cloudflare (che gira sullo stesso PC → localhost).
+      - "127.0.0.1:8080:8080"
     environment:
       # "db" = nome del servizio sopra: dentro Docker i container si trovano per nome
       DB_URL: jdbc:mysql://db:3306/orion_tt
