@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 public class AccountService {
@@ -59,6 +61,20 @@ public class AccountService {
 
         accountRepository.save(account);    // id null → INSERT nel DB
         return toDTO(account);              // Account → AccountDTO per la risposta
+    }
+
+    // GET /api/accounts?status=PENDING → solo gli account con quello status
+    // GET /api/accounts                → tutti (status null = nessun filtro)
+    public List<AccountDTO> getAccounts(AccountStatus status) {
+        List<Account> accounts = (status == null)
+                ? accountRepository.findAll()             // nessun filtro
+                : accountRepository.findByStatus(status); // filtro per status
+
+        List<AccountDTO> result = new ArrayList<>();
+        for (Account account : accounts) {
+            result.add(toDTO(account));                   // mai l'Entity: niente passwordHash nel JSON
+        }
+        return result;
     }
 
     // PATCH /api/accounts/{id}/status → approva o rifiuta un'iscrizione

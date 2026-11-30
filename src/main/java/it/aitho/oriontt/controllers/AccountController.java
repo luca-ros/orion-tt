@@ -3,9 +3,12 @@ package it.aitho.oriontt.controllers;
 import it.aitho.oriontt.dto.AccountDTO;
 import it.aitho.oriontt.dto.RegisterRequestDTO;
 import it.aitho.oriontt.dto.UpdateStatusRequestDTO;
+import it.aitho.oriontt.entities.AccountStatus;
 import it.aitho.oriontt.services.AccountService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/accounts")
@@ -29,6 +32,15 @@ public class AccountController {
     @PatchMapping("/{id}/status")
     public AccountDTO updateStatus(@PathVariable Long id, @RequestBody UpdateStatusRequestDTO request) {
         return accountService.updateStatus(id, request.getStatus());   // tutta la logica nel Service
+    }
+
+    // GET /api/accounts?status=PENDING → lista per il pannello admin
+    // @RequestParam: legge "status" dalla query string (dopo il ?)
+    // required = false: se manca, status = null → tutti gli account
+    // il testo "PENDING" viene convertito da Spring nell'enum AccountStatus (testo sbagliato → 400)
+    @GetMapping
+    public List<AccountDTO> getAccounts(@RequestParam(required = false) AccountStatus status) {
+        return accountService.getAccounts(status);
     }
 
 }
