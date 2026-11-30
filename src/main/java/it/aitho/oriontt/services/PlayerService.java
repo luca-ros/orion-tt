@@ -51,7 +51,7 @@ public class PlayerService {
     public PlayerDTO updateEmailPlayer(Long id, String email) {
         Player player = playerRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
 
-        player.getAccount().setEmail(email.toLowerCase());   // sanificazione: tutto minuscolo
+        player.getAccount().setEmail(email.trim().toLowerCase());   // sanificazione: tutto minuscolo
         playerRepository.save(player);          // ha già un id → UPDATE
         return toDTO(player);
     }
