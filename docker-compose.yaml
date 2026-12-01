@@ -34,7 +34,8 @@ services:
       MAIL_ENABLED: ${MAIL_ENABLED:-false}   # ":-false" = se nel .env manca, vale false (niente errore all'avvio)
       MAIL_USERNAME: ${MAIL_USERNAME}        # indirizzo Gmail che invia
       MAIL_PASSWORD: ${MAIL_PASSWORD}        # password per le app di Gmail
-      FRONTEND_URL: ${FRONTEND_URL:-https://oriontt.app}   # link "accedi qui" nell'email
+      FRONTEND_URL: ${FRONTEND_URL:-https://oriontt.app}
+      TZ: Europe/Rome# link "accedi qui" nell'email
     depends_on:
       db:
         condition: service_healthy        # parte solo quando il healthcheck di db è ok
