@@ -3,6 +3,8 @@ package it.aitho.oriontt.entities;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
+import java.time.LocalDateTime;
+
 // Entity: Hibernate crea la tabella "accounts" partendo da questa class
 @Entity
 @Table(name = "accounts")
@@ -41,6 +43,16 @@ public class Account {
 
     @Column(name = "fitet_card_number")
     private String fitetCardNumber;
+
+    // quando il giocatore si è iscritto (lo imposta AccountService.register)
+    // null per gli account creati prima di questa modifica e per l'admin
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+
+    // quando l'admin ha approvato o rifiutato (lo imposta AccountService.updateStatus)
+    // null finché l'account è PENDING
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
 
 
     // costruttore vuoto: JPA lo usa per creare l'oggetto prima di riempirlo coi dati del DB
@@ -106,5 +118,21 @@ public class Account {
 
     public void setFitetCardNumber(String fitetCardNumber) {
         this.fitetCardNumber = fitetCardNumber;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getReviewedAt() {
+        return reviewedAt;
+    }
+
+    public void setReviewedAt(LocalDateTime reviewedAt) {
+        this.reviewedAt = reviewedAt;
     }
 }

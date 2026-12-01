@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,8 +53,8 @@ public class AccountService {
 
         // 2. nuovo oggetto Account vuoto (id lo genera il DB al save)
         Account account = new Account();
-        account.setFirstName(request.getFirstName());
-        account.setLastName(request.getLastName());
+        account.setFirstName(capitalizeName(request.getFirstName()));
+        account.setLastName(capitalizeName(request.getLastName()));
         account.setEmail(email);
         account.setStatus(AccountStatus.PENDING);
         account.setRole(AccountRole.PLAYER);
@@ -97,6 +98,9 @@ public class AccountService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already " + account.getStatus());
         }
 
+        // data della decisione: vale sia per APPROVED sia per REJECTED, quindi una volta sola qui
+        account.setReviewedAt(LocalDateTime.now());
+
         if (newStatus == AccountStatus.APPROVED) {
             // 4a. APPROVATO
             String password = generatePassword();                        // in chiaro: solo per l'email
@@ -120,6 +124,23 @@ public class AccountService {
         return toDTO(account);
     }
 
+    // Iniziali maiuscole, resto minuscolo. Gestisce anche i nomi composti:
+    private String capitalizeName(String name) {
+        if (name == null) {
+            return null;                              // il controllo dei campi obbligatori lo faremo con la validazione
+        }
+        String lower = name.trim().toLowerCase();     // toglie gli spazi ai lati e porta tutto in minuscolo
+        StringBuilder result = new StringBuilder();
+        boolean upperNext = true;                     // la prima lettera va sempre maiuscola
+
+        for (char c : lower.toCharArray()) {          // scorre il nome lettera per lettera
+            result.append(upperNext ? Character.toUpperCase(c) : c);
+            // dopo uno spazio, un trattino o un apostrofo inizia una nuova parola → maiuscola
+            upperNext = (c == ' ' || c == '-' || c == '\'');
+        }
+        return result.toString();
+    }
+
     // genera una password casuale di PASSWORD_LENGTH caratteri presi da PASSWORD_CHARS
     private String generatePassword() {
         StringBuilder password = new StringBuilder();   // StringBuilder: per costruire una String pezzo per pezzo
@@ -133,6 +154,7 @@ public class AccountService {
     // Account (Entity) → AccountDTO, in UN solo punto
     private AccountDTO toDTO(Account account) {
         return new AccountDTO(account.getId(), account.getFirstName(), account.getLastName(),
-                account.getEmail(), account.getFitetCardNumber(), account.getStatus());
+                account.getEmail(), account.getFitetCardNumber(), account.getStatus(),
+                account.getCreatedAt(), account.getReviewedAt());
     }
 }
