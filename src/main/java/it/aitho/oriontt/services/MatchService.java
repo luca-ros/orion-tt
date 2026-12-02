@@ -189,4 +189,79 @@ public class MatchService {
         return matchRepository.save(match);
     }
 
+    // CONFERMA RISULTATO: PATCH /api/matches/{id}/confirm
+    // il giocatore loggato conferma il risultato; quando hanno confermato tutti e due → FINISHED
+    @Transactional
+    public Match confirmMatch(Long id, Long accountId) {
+
+        // blocco 1: 400 / 404 sulla partita → getMatchById
+        Match match = getMatchById(id);
+
+        // blocco 2: chi sta confermando? 403 se l'account non ha un player
+        Player player = playerService.getPlayerByAccountIdOrThrow(accountId);
+
+        // blocco 3: 409 se la partita non aspetta conferme
+        if (match.getStatus() != MatchStatus.PENDING_CONFIRMATION) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match not waiting for confirmation");
+        }
+
+        // blocco 4: è uno dei due giocatori? (un arbitro esterno NON può confermare)
+        boolean isPlayer1 = player.getId().equals(match.getPlayer1().getId());
+        boolean isPlayer2 = player.getId().equals(match.getPlayer2().getId());
+        if (!isPlayer1 && !isPlayer2) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the players of this match can confirm");
+        }
+
+        // blocco 5: segno la SUA conferma · 409 se aveva già confermato
+        if (isPlayer1) {
+            if (match.isPlayer1Confirmed()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Already confirmed");
+            }
+            match.setPlayer1Confirmed(true);
+        } else {
+            if (match.isPlayer2Confirmed()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Already confirmed");
+            }
+            match.setPlayer2Confirmed(true);
+        }
+
+        // blocco 6: confermato da tutti e due → risultato ufficiale
+        if (match.isPlayer1Confirmed() && match.isPlayer2Confirmed()) {
+            match.setStatus(MatchStatus.FINISHED);
+        }
+
+        return matchRepository.save(match);   // ha già un id → UPDATE
+    }
+
+    // RIFIUTO RISULTATO: PATCH /api/matches/{id}/reject
+    // basta che UNO dei due giocatori rifiuti → CANCELLED, senza vincitore
+    // la partita resta nel DB (non si cancella la riga)
+    @Transactional
+    public Match rejectMatch(Long id, Long accountId) {
+
+        // blocco 1: 400 / 404 sulla partita
+        Match match = getMatchById(id);
+
+        // blocco 2: chi sta rifiutando? 403 se l'account non ha un player
+        Player player = playerService.getPlayerByAccountIdOrThrow(accountId);
+
+        // blocco 3: 409 se la partita non aspetta conferme
+        if (match.getStatus() != MatchStatus.PENDING_CONFIRMATION) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match not waiting for confirmation");
+        }
+
+        // blocco 4: 403 se non è uno dei due giocatori
+        boolean isPlayer1 = player.getId().equals(match.getPlayer1().getId());
+        boolean isPlayer2 = player.getId().equals(match.getPlayer2().getId());
+        if (!isPlayer1 && !isPlayer2) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the players of this match can reject");
+        }
+
+        // blocco 5: annullata → niente vincitore
+        match.setStatus(MatchStatus.CANCELLED);
+        match.setWinner(null);
+
+        return matchRepository.save(match);
+    }
+
 }

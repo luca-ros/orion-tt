@@ -5,8 +5,8 @@ import it.aitho.oriontt.dto.MatchDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.services.MatchService;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;   // ← NUOVO
-import org.springframework.security.oauth2.jwt.Jwt;                            // ← NUOVO
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -69,5 +69,19 @@ public class MatchController {
         Long accountId = Long.valueOf(jwt.getSubject());
         // Passa tutto al Service (anche chi è loggato), poi converte il risultato in DTO
         return MatchDTO.from(matchService.updateSet(id, setNumber, request, accountId));
+    }
+
+    // PATCH /api/matches/6/confirm → il giocatore loggato conferma il risultato (niente Body)
+    @PatchMapping("/{id}/confirm")
+    public MatchDTO confirmMatch(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());   // id dell'account dal token
+        return MatchDTO.from(matchService.confirmMatch(id, accountId));
+    }
+
+    // PATCH /api/matches/6/reject → il giocatore loggato rifiuta il risultato → CANCELLED
+    @PatchMapping("/{id}/reject")
+    public MatchDTO rejectMatch(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        return MatchDTO.from(matchService.rejectMatch(id, accountId));
     }
 }
