@@ -1,6 +1,5 @@
 package it.aitho.oriontt.entities;
 
-
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
@@ -29,7 +28,8 @@ public class Match {
     @OneToMany(mappedBy = "match")
     private List<MatchSet> matchSets = new ArrayList<>();
 
-    // vincitore: resta NULL finché la partita non è FINISHED
+    // vincitore: si salva quando si chiude l'ultimo set (stato PENDING_CONFIRMATION)
+    // resta NULL finché si gioca e nelle partite CANCELLED
     @ManyToOne
     @JoinColumn(name = "winner_id")
     private Player winner;
@@ -37,12 +37,28 @@ public class Match {
     @Column(name = "finished_at")
     private LocalDateTime finishedAt;
 
+    // EnumType.STRING: nel DB si salva il nome dello stato (es. "FINISHED"), non la posizione
     @Enumerated(EnumType.STRING)
     @Column(name = "status")
     private MatchStatus status;
 
     @Column(name = "planned_date")
     private Date plannedDate;
+
+    // chi ha chiuso l'ultimo set: uno dei due giocatori oppure un arbitro esterno
+    // la colonna closed_by_player_id contiene l'id della tabella players
+    @ManyToOne
+    @JoinColumn(name = "closed_by_player_id")
+    private Player closedBy;
+
+    // conferma del risultato da parte di player1 (true = ha confermato)
+    @Column(name = "player_1_confirmed")
+    private boolean player1Confirmed;
+
+    // conferma del risultato da parte di player2 (true = ha confermato)
+    // quando sono true tutte e due → la partita passa in FINISHED
+    @Column(name = "player_2_confirmed")
+    private boolean player2Confirmed;
 
     // costruttore vuoto: serve a JPA/Hibernate per creare l'oggetto Match
     // quando legge una riga dalla tabella matches
@@ -99,12 +115,10 @@ public class Match {
         this.status = status;
     }
 
-    // getter: restituisce tutti i set della partita
     public List<MatchSet> getMatchSets() {
         return matchSets;
     }
 
-    // setter: imposta la lista dei set
     public void setMatchSets(List<MatchSet> matchSets) {
         this.matchSets = matchSets;
     }
@@ -115,6 +129,31 @@ public class Match {
 
     public void setFinishedAt(LocalDateTime finishedAt) {
         this.finishedAt = finishedAt;
+    }
+
+    public Player getClosedBy() {
+        return closedBy;
+    }
+
+    public void setClosedBy(Player closedBy) {
+        this.closedBy = closedBy;
+    }
+
+    // per i boolean il getter si chiama "is...", non "get..."
+    public boolean isPlayer1Confirmed() {
+        return player1Confirmed;
+    }
+
+    public void setPlayer1Confirmed(boolean player1Confirmed) {
+        this.player1Confirmed = player1Confirmed;
+    }
+
+    public boolean isPlayer2Confirmed() {
+        return player2Confirmed;
+    }
+
+    public void setPlayer2Confirmed(boolean player2Confirmed) {
+        this.player2Confirmed = player2Confirmed;
     }
 
     // ===== Conteggio set vinti (usato da MatchService e PlayerService) =====

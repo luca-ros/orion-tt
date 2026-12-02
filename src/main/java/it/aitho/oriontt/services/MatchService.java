@@ -76,7 +76,7 @@ public class MatchService {
         // blocco 1: 400 se id <= 0, 404 se non esiste → lo fa già getMatchById
         Match match = getMatchById(id);
 
-        // blocco 2: 409 se la partita è IN_PROGRESS o FINISHED
+        // blocco 2: 409 se la partita non è SCHEDULED (già iniziata, finita o annullata)
         if (match.getStatus() != MatchStatus.SCHEDULED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Match already started or finished");
         }
@@ -95,16 +95,21 @@ public class MatchService {
         return matchRepository.save(match);
     }
 
-    // Update set score while status: IN_PROGRESS
+    // SALVA SET: aggiorna il punteggio del set aperto (solo se la partita è IN_PROGRESS)
+    // accountId = id dell'account loggato, letto dal token nel Controller (chi sta segnando i punti)
     @Transactional
-    public Match updateSet(Long id, Integer setNumber, UpdateSetRequestDTO request) {
+    public Match updateSet(Long id, Integer setNumber, UpdateSetRequestDTO request, Long accountId) {
 
         // blocco 1: 400 se id <= 0, 404 se non esiste → lo fa già getMatchById
         Match match = getMatchById(id);
 
-        // blocco 2: 409 se la partita è SCHEDULED o FINISHED
+        // blocco 1b: chi sta segnando i punti? 403 se l'account non ha un player
+        // può essere uno dei due giocatori OPPURE un esterno (arbitro): qualsiasi player va bene
+        Player scorer = playerService.getPlayerByAccountIdOrThrow(accountId);
+
+        // blocco 2: 409 se la partita non è IN_PROGRESS (SCHEDULED, PENDING_CONFIRMATION, FINISHED o CANCELLED)
         if (match.getStatus() != MatchStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match not started or finished");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match not in progress");
         }
 
         // Leggo i punti dal Body: request è il DTO, i getter leggono i suoi campi
@@ -149,11 +154,26 @@ public class MatchService {
 
         // blocco 7: partita finita o set successivo?
         if (setsWonP1 == 3 || setsWonP2 == 3) {
-            // qualcuno ha vinto 3 set → UPDATE del match: chiudo e salvo il vincitore
-            match.setStatus(MatchStatus.FINISHED);
-            match.setWinner(setsWonP1 == 3 ? match.getPlayer1() : match.getPlayer2());
-            match.setFinishedAt(LocalDateTime.now());
+            // qualcuno ha vinto 3 set → la partita NON è ancora FINISHED:
+            // va in PENDING_CONFIRMATION e aspetta la conferma dei due giocatori
+            match.setStatus(MatchStatus.PENDING_CONFIRMATION);
+            // il vincitore si salva subito (si sa già chi ha vinto 3 set)
             // ? : = "se vero prendi il primo, altrimenti il secondo"
+            match.setWinner(setsWonP1 == 3 ? match.getPlayer1() : match.getPlayer2());
+            // finishedAt = quando la partita è finita sul tavolo, non quando arriva la conferma
+            match.setFinishedAt(LocalDateTime.now());
+
+            // chi ha chiuso la partita (uno dei due giocatori oppure un arbitro esterno)
+            match.setClosedBy(scorer);
+
+            // se a chiudere è uno dei due giocatori, la SUA conferma è già fatta
+            // se è un esterno, restano false tutte e due → devono confermare entrambi
+            // equals sugli id: confronto i numeri, non gli oggetti
+            if (scorer.getId().equals(match.getPlayer1().getId())) {
+                match.setPlayer1Confirmed(true);
+            } else if (scorer.getId().equals(match.getPlayer2().getId())) {
+                match.setPlayer2Confirmed(true);
+            }
         } else {
             // nessuno a 3 → INSERT del set successivo vuoto (es. dopo il set 2 crea il set 3, 0-0)
             MatchSet nextSet = new MatchSet();

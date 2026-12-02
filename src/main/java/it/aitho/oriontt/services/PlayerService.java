@@ -35,6 +35,15 @@ public class PlayerService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
     }
 
+    // NUOVO · dall'id dell'ACCOUNT (preso dal token JWT) al Player collegato
+    // 403 se l'account non ha un player (es. un admin senza profilo giocatore)
+    // public: lo usa MatchService (updateSet, e poi conferma/rifiuto) per sapere CHI sta facendo l'azione
+    public Player getPlayerByAccountIdOrThrow(Long accountId) {
+        // findByAccountId restituisce Optional<Player> (lo stesso metodo che usa AuthService al login)
+        return playerRepository.findByAccountId(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "No player linked to this account"));
+    }
+
     // GET /api/players → tutti i giocatori come DTO
     public List<PlayerDTO> getAllPlayers() {
         List<Player> players = playerRepository.findAll();   // SELECT * FROM players
@@ -113,7 +122,7 @@ public class PlayerService {
             // vinta / persa / null
             Boolean won;
             if (match.getWinner() == null) {
-                won = null;                                   // partita non ancora finita
+                won = null;                                   // partita non ancora finita (o annullata)
             } else if (match.getWinner().getId().equals(id)) {
                 won = true;                                   // ho vinto io
             } else {

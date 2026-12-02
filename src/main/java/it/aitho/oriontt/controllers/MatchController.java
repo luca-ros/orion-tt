@@ -5,6 +5,8 @@ import it.aitho.oriontt.dto.MatchDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.services.MatchService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;   // ← NUOVO
+import org.springframework.security.oauth2.jwt.Jwt;                            // ← NUOVO
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -57,9 +59,15 @@ public class MatchController {
     }
 
     // PATCH /api/matches/6/sets/1  con Body { "player1Points": 11, "player2Points": 7 }
+    // @AuthenticationPrincipal Jwt jwt → Spring passa il token JWT già verificato (chi sta segnando i punti)
     @PatchMapping("/{id}/sets/{setNumber}")
-    public MatchDTO updateSet(@PathVariable Long id, @PathVariable Integer setNumber, @RequestBody UpdateSetRequestDTO request) {
-        // Passa tutto al Service, poi converte il risultato in DTO
-        return MatchDTO.from(matchService.updateSet(id, setNumber, request));
+    public MatchDTO updateSet(@PathVariable Long id,
+                              @PathVariable Integer setNumber,
+                              @RequestBody UpdateSetRequestDTO request,
+                              @AuthenticationPrincipal Jwt jwt) {
+        // subject del token = id dell'ACCOUNT (lo mette AuthService al login), arriva come String → Long
+        Long accountId = Long.valueOf(jwt.getSubject());
+        // Passa tutto al Service (anche chi è loggato), poi converte il risultato in DTO
+        return MatchDTO.from(matchService.updateSet(id, setNumber, request, accountId));
     }
 }
