@@ -24,13 +24,19 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class MatchServiceTest {
 
+    // id dell'account loggato (letto dal token nel Controller): nei test è un numero qualsiasi
+    private static final Long ACCOUNT_ID = 10L;
+
     // Repository finto: non tocca il database, decidiamo noi cosa restituisce
     @Mock
     private MatchRepository matchRepository;
     @Mock
     private MatchSetRepository matchSetRepository;
+    // PlayerService finto: MatchService lo usa per sapere CHI sta segnando (account → player)
+    @Mock
+    private PlayerService playerService;
 
-    // Il Service vero, a cui Mockito passa il repository finto
+    // Il Service vero, a cui Mockito passa i mock qui sopra (constructor injection)
     @InjectMocks
     private MatchService matchService;
 
@@ -88,6 +94,44 @@ class MatchServiceTest {
         return match;
     }
 
+    // Helper: player finto con l'id indicato
+    private Player getPlayerMock(Long id) {
+        Player player = new Player();
+        player.setId(id);
+        return player;
+    }
+
+    // Helper: partita IN_PROGRESS tra player 1 e player 2, con i set 1 e 2 vinti dal player 1
+    // e il set 3 aperto (0-0) → il prossimo set vinto dal player 1 chiude la partita
+    private Match getMatchOnLastSetMock(Player player1, Player player2) {
+        Match match = getMatchMock();
+        match.setStatus(MatchStatus.IN_PROGRESS);
+        match.setPlayer1(player1);
+        match.setPlayer2(player2);
+
+        MatchSet set1 = new MatchSet();
+        set1.setSetNumber(1);
+        set1.setPlayer1Points(11);
+        set1.setPlayer2Points(5);
+
+        MatchSet set2 = new MatchSet();
+        set2.setSetNumber(2);
+        set2.setPlayer1Points(11);
+        set2.setPlayer2Points(8);
+
+        // set aperto: è il set 3, ancora 0-0
+        MatchSet openSet = new MatchSet();
+        openSet.setSetNumber(3);
+        openSet.setPlayer1Points(0);
+        openSet.setPlayer2Points(0);
+
+        // tutti e 3 i set nella lista della partita (il for del blocco 6 li conta tutti)
+        match.getMatchSets().add(set1);
+        match.getMatchSets().add(set2);
+        match.getMatchSets().add(openSet);
+        return match;
+    }
+
     // ===== startMatch =====
     // Test del metodo che avvia una partita (POST /api/matches/{id}/start)
 
@@ -142,6 +186,9 @@ class MatchServiceTest {
 
     // ===== updateSet =====
     // Test del metodo che salva il punteggio di un set finito (PATCH /api/matches/{id}/sets/{setNumber})
+    // 4° parametro ACCOUNT_ID = chi sta segnando i punti
+    // nei test che si fermano PRIMA del blocco 7 non stubbo playerService: il mock restituisce null
+    // e "scorer" non viene mai usato (con MockitoExtension uno stub inutile farebbe fallire il test)
 
     // --- casi di errore ---
 
@@ -153,13 +200,13 @@ class MatchServiceTest {
         when(matchRepository.findById(1L)).thenReturn(Optional.empty());
         // Act + Assert: updateSet deve LANCIARE l'exception
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> matchService.updateSet(1L, 1, request));
+                () -> matchService.updateSet(1L, 1, request, ACCOUNT_ID));
         // Assert: lo status dentro l'eccezione deve essere 404 NOT_FOUND
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
         //           ↑ atteso               ↑ attuale (letto dall'eccezione)
     }
 
-    //  2. match non IN_PROGRESS (SCHEDULED o FINISHED) → 409 CONFLICT
+    //  2. match non IN_PROGRESS (SCHEDULED, PENDING_CONFIRMATION, FINISHED, CANCELLED) → 409 CONFLICT
     @Test
     void updateSet_whenMatchNotInProgress_throwsConflict() {
         // Arrange: il Repository finto trova la partita con id 1 status: FINISHED
@@ -169,7 +216,7 @@ class MatchServiceTest {
         when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
         // Act + Assert: updateSet deve LANCIARE l'exception
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> matchService.updateSet(1L, 1, request));
+                () -> matchService.updateSet(1L, 1, request, ACCOUNT_ID));
         // Assert: lo status dentro l'eccezione deve essere 409 CONFLICT
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
         //           ↑ atteso               ↑ attuale (letto dall'eccezione)
@@ -185,7 +232,7 @@ class MatchServiceTest {
         when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
         // Act: updateSet deve LANCIARE l'exception
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> matchService.updateSet(1L, 1, request));
+                () -> matchService.updateSet(1L, 1, request, ACCOUNT_ID));
         // Assert: lo status dentro l'eccezione deve essere 400 BAD_REQUEST
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         //           ↑ atteso               ↑ attuale (letto dall'eccezione)
@@ -202,7 +249,7 @@ class MatchServiceTest {
         when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
         // Act: updateSet deve LANCIARE l'exception
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> matchService.updateSet(1L, 1, request));
+                () -> matchService.updateSet(1L, 1, request, ACCOUNT_ID));
         // Assert: lo status dentro l'eccezione deve essere 400 BAD_REQUEST
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         //           ↑ atteso               ↑ attuale (letto dall'eccezione)
@@ -223,7 +270,7 @@ class MatchServiceTest {
 
         // Act: updateSet deve LANCIARE l'exception (si ferma al blocco 4)
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> matchService.updateSet(1L, 1, request));
+                () -> matchService.updateSet(1L, 1, request, ACCOUNT_ID));
 
         // Assert: lo status dentro l'eccezione deve essere 404 NOT_FOUND
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
@@ -247,7 +294,7 @@ class MatchServiceTest {
 
         // Act: updateSet deve LANCIARE l'exception
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> matchService.updateSet(1L, 1, request));
+                () -> matchService.updateSet(1L, 1, request, ACCOUNT_ID));
 
         // Assert: lo status dentro l'eccezione deve essere 409
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
@@ -285,7 +332,7 @@ class MatchServiceTest {
         when(matchRepository.save(any(Match.class))).thenReturn(match);
 
         // Act: chiamata normale, nessuna eccezione attesa
-        Match result = matchService.updateSet(1L, 1, request);
+        Match result = matchService.updateSet(1L, 1, request, ACCOUNT_ID);
 
         // Assert
         // 1. il set 1 ha ricevuto il punteggio dal Body
@@ -308,70 +355,77 @@ class MatchServiceTest {
         verify(matchSetRepository, times(2)).save(any(MatchSet.class));
     }
 
-    //  8. 3° set vinto → FINISHED + winner impostato
+    //  8. 3° set vinto, chiuso da player1 → PENDING_CONFIRMATION + winner + conferma automatica di player1
     @Test
-    void updateSet_whenSetWinsMatch_finishesMatchWithWinner() {
+    void updateSet_whenSetWinsMatch_closedByPlayer1_pendingWithPlayer1Confirmed() {
         // Arrange
+        Player player1 = getPlayerMock(1L);
+        Player player2 = getPlayerMock(2L);
+        Match match = getMatchOnLastSetMock(player1, player2);
+        MatchSet openSet = match.getMatchSets().get(2);   // il set 3, ancora aperto
+
         // Body: il set 3 finisce 11-7 → lo vince il player 1 (che arriva a 3 set)
         UpdateSetRequestDTO request = new UpdateSetRequestDTO(11, 7);
 
-        // partita in corso
-        Match match = getMatchMock();
-        match.setStatus(MatchStatus.IN_PROGRESS);
-
-        // giocatori: servono perché il Service fa setWinner(match.getPlayer1())
-        Player player1 = new Player();
-        player1.setId(1L);
-        Player player2 = new Player();
-        player2.setId(2L);
-        match.setPlayer1(player1);
-        match.setPlayer2(player2);
-
-        // set 1 e 2 già chiusi, entrambi vinti dal player 1
-        MatchSet set1 = new MatchSet();
-        set1.setSetNumber(1);
-        set1.setPlayer1Points(11);
-        set1.setPlayer2Points(5);
-
-        MatchSet set2 = new MatchSet();
-        set2.setSetNumber(2);
-        set2.setPlayer1Points(11);
-        set2.setPlayer2Points(8);
-
-        // set aperto: è il set 3, ancora 0-0
-        MatchSet openSet = new MatchSet();
-        openSet.setSetNumber(3);
-        openSet.setPlayer1Points(0);
-        openSet.setPlayer2Points(0);
-
-        // tutti e 3 i set nella lista della partita (il for del blocco 6 li conta tutti)
-        match.getMatchSets().add(set1);
-        match.getMatchSets().add(set2);
-        match.getMatchSets().add(openSet);
-
         // 1. il Service cerca la partita → la trova
         when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
-        // 2. il Service cerca il set aperto → trova il set 3
+        // 2. chi sta segnando? l'account ACCOUNT_ID è il player 1 (uno dei due giocatori)
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(player1);
+        // 3. il Service cerca il set aperto → trova il set 3
         when(matchSetRepository.findTopByMatchIdOrderBySetNumberDesc(1L))
                 .thenReturn(Optional.of(openSet));
-        // 3. il Service salva la partita → restituisce la stessa partita
+        // 4. il Service salva la partita → restituisce la stessa partita
         when(matchRepository.save(any(Match.class))).thenReturn(match);
 
         // Act: chiamata normale, nessuna eccezione attesa (URL: set 3)
-        Match result = matchService.updateSet(1L, 3, request);
+        Match result = matchService.updateSet(1L, 3, request, ACCOUNT_ID);
 
         // Assert
-        // 1. partita chiusa
-        assertEquals(MatchStatus.FINISHED, result.getStatus());
+        // 1. partita NON ancora FINISHED: aspetta la conferma
+        assertEquals(MatchStatus.PENDING_CONFIRMATION, result.getStatus());
 
-        // 2. il vincitore è il player 1
+        // 2. il vincitore è già salvato: il player 1
         assertEquals(player1, result.getWinner());
 
-        // 3.  NESSUN set nuovo creato: la lista resta di 3 set
+        // 3. chi ha chiuso è il player 1 → la SUA conferma è automatica, quella del player 2 no
+        assertEquals(player1, result.getClosedBy());
+        assertTrue(result.isPlayer1Confirmed());
+        assertFalse(result.isPlayer2Confirmed());
+
+        // 4. NESSUN set nuovo creato: la lista resta di 3 set
         assertEquals(3, result.getMatchSets().size());
 
-        // 4.  save sui set chiamato 1 sola volta: solo l'UPDATE del set 3, niente INSERT
+        // 5. save sui set chiamato 1 sola volta: solo l'UPDATE del set 3, niente INSERT
         verify(matchSetRepository, times(1)).save(any(MatchSet.class));
+    }
+
+    //  9. 3° set vinto, chiuso da un arbitro ESTERNO → PENDING_CONFIRMATION, nessuna conferma automatica
+    @Test
+    void updateSet_whenSetWinsMatch_closedByExternalReferee_noAutomaticConfirmation() {
+        // Arrange
+        Player player1 = getPlayerMock(1L);
+        Player player2 = getPlayerMock(2L);
+        Player referee = getPlayerMock(8L);                // non è né player1 né player2
+        Match match = getMatchOnLastSetMock(player1, player2);
+        MatchSet openSet = match.getMatchSets().get(2);
+
+        UpdateSetRequestDTO request = new UpdateSetRequestDTO(11, 7);
+
+        when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
+        // chi sta segnando è l'arbitro esterno
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(referee);
+        when(matchSetRepository.findTopByMatchIdOrderBySetNumberDesc(1L))
+                .thenReturn(Optional.of(openSet));
+        when(matchRepository.save(any(Match.class))).thenReturn(match);
+
+        // Act
+        Match result = matchService.updateSet(1L, 3, request, ACCOUNT_ID);
+
+        // Assert: in attesa, chiusa dall'arbitro, devono confermare TUTTI E DUE
+        assertEquals(MatchStatus.PENDING_CONFIRMATION, result.getStatus());
+        assertEquals(referee, result.getClosedBy());
+        assertFalse(result.isPlayer1Confirmed());
+        assertFalse(result.isPlayer2Confirmed());
     }
 
 }
