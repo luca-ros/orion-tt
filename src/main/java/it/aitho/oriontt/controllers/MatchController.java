@@ -2,6 +2,7 @@ package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.CreateMatchRequestDTO;
 import it.aitho.oriontt.dto.MatchDTO;
+import it.aitho.oriontt.dto.ResolveMatchRequestDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.services.MatchService;
@@ -84,4 +85,15 @@ public class MatchController {
         Long accountId = Long.valueOf(jwt.getSubject());
         return MatchDTO.from(matchService.rejectMatch(id, accountId));
     }
+
+    // PATCH /api/matches/6/resolve → arbitro o admin decidono una partita DISPUTED (azione nel Body)
+    @PatchMapping("/{id}/resolve")
+    public MatchDTO resolveMatch(@PathVariable Long id,                        // id della partita dall'URL
+                                 @AuthenticationPrincipal Jwt jwt,              // token: chi sta decidendo
+                                 @RequestBody ResolveMatchRequestDTO request) { // Body: azione + winnerId
+        Long accountId = Long.valueOf(jwt.getSubject());                        // id dell'account dal token
+        boolean isAdmin = "ADMIN".equals(jwt.getClaimAsString("role"));         // true solo per l'admin
+        return MatchDTO.from(matchService.resolveMatch(id, accountId, request, isAdmin));
+    }
+
 }

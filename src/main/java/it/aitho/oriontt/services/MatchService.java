@@ -1,11 +1,9 @@
 package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.CreateMatchRequestDTO;
+import it.aitho.oriontt.dto.ResolveMatchRequestDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
-import it.aitho.oriontt.entities.Match;
-import it.aitho.oriontt.entities.MatchSet;
-import it.aitho.oriontt.entities.MatchStatus;
-import it.aitho.oriontt.entities.Player;
+import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.MatchRepository;
 import it.aitho.oriontt.repositories.MatchSetRepository;
 import org.springframework.http.HttpStatus;
@@ -276,4 +274,75 @@ public class MatchService {
         return matchRepository.save(match);
     }
 
+    // DECISIONE SU PARTITA CONTESTATA: PATCH /api/matches/{id}/resolve
+    // decide l'arbitro terzo (escalatedToAdmin = false) oppure l'admin (escalatedToAdmin = true)
+    @Transactional
+    public Match resolveMatch(Long id, Long accountId, ResolveMatchRequestDTO request, boolean isAdmin) {
+
+        // blocco 4: 400 / 404 sulla partita → getMatchById
+        Match match = getMatchById(id);
+
+        // blocco 4: 409 se la partita non è contestata (problema di STATO)
+        if (match.getStatus() != MatchStatus.DISPUTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is not disputed");
+        }
+
+        // blocco 5: chi può decidere? (problema di PERSONA → 403)
+        if (!match.isEscalatedToAdmin()) {
+            // tocca all'ARBITRO TERZO: il giocatore loggato deve essere chi ha chiuso la partita
+            Player player = playerService.getPlayerByAccountIdOrThrow(accountId);   // token → account → player
+            if (!player.getId().equals(match.getClosedBy().getId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the referee can decide this match");
+            }
+        } else if (!isAdmin) {
+            // tocca all'ADMIN, ma chi chiama non lo è
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the admin can decide this match");
+        }
+
+        // blocco 6: l'azione scelta → nuovo stato della partita
+        switch (request.getAction()) {
+            case CONFIRM -> {
+                // il risultato era giusto: il winner calcolato dai set RESTA
+                match.setStatus(MatchStatus.FINISHED);
+                match.setCloseReason(CloseReason.NORMAL);
+            }
+            case CANCEL -> {
+                // partita annullata: nessun vincitore (i set restano nel DB)
+                match.setStatus(MatchStatus.CANCELLED);
+                match.setWinner(null);
+            }
+            case RETIRED, WALKOVER -> {
+                // ritiro o tavolino: il vincitore lo sceglie chi decide (deve essere uno dei 2 giocatori)
+                match.setWinner(getWinnerFromRequest(match, request.getWinnerId()));   // 400 se non valido
+                match.setStatus(MatchStatus.FINISHED);
+                match.setCloseReason(request.getAction() == ResolveAction.RETIRED
+                        ? CloseReason.RETIRED : CloseReason.WALKOVER);
+            }
+            case ESCALATE -> {
+                // l'arbitro passa la decisione all'admin: la partita RESTA DISPUTED
+                if (isAdmin && match.isEscalatedToAdmin()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin cannot escalate");
+                }
+                match.setEscalatedToAdmin(true);
+                return matchRepository.save(match);    // niente resolvedBy: non è una decisione finale
+            }
+            case null -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action is required");
+        }
+
+        // tracciabilità: chi ha deciso e quando
+        match.setResolvedByAccountId(accountId);
+        match.setResolvedAt(LocalDateTime.now());
+
+        return matchRepository.save(match);   // blocco 7: UPDATE matches
+    }
+
+    // private: il vincitore indicato nel Body deve essere player1 o player2 → altrimenti 400
+    private Player getWinnerFromRequest(Match match, Long winnerId) {
+        if (winnerId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "winnerId is required");
+        }
+        if (winnerId.equals(match.getPlayer1().getId())) return match.getPlayer1();
+        if (winnerId.equals(match.getPlayer2().getId())) return match.getPlayer2();
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Winner must be one of the two players");
+    }
 }

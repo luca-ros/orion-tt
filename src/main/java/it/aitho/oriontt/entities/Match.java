@@ -74,6 +74,19 @@ public class Match {
     @JoinColumn(name = "disputed_by_player_id")
     private Player disputedBy;
 
+    // come si è chiusa la partita (NULL finché non è chiusa con una decisione)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "close_reason")
+    private CloseReason closeReason;
+
+    // chi ha deciso la contestazione: id dell'ACCOUNT (arbitro o admin) → tracciabilità
+    @Column(name = "resolved_by_account_id")
+    private Long resolvedByAccountId;
+
+    // quando è stata decisa
+    @Column(name = "resolved_at")
+    private LocalDateTime resolvedAt;
+
 
     // costruttore vuoto: serve a JPA/Hibernate per creare l'oggetto Match
     // quando legge una riga dalla tabella matches
@@ -193,6 +206,30 @@ public class Match {
 
     public void setDisputedBy(Player disputedBy) {
         this.disputedBy = disputedBy;
+    }
+
+    public CloseReason getCloseReason() {
+        return closeReason;
+    }
+
+    public void setCloseReason(CloseReason closeReason) {
+        this.closeReason = closeReason;
+    }
+
+    public Long getResolvedByAccountId() {
+        return resolvedByAccountId;
+    }
+
+    public void setResolvedByAccountId(Long resolvedByAccountId) {
+        this.resolvedByAccountId = resolvedByAccountId;
+    }
+
+    public LocalDateTime getResolvedAt() {
+        return resolvedAt;
+    }
+
+    public void setResolvedAt(LocalDateTime resolvedAt) {
+        this.resolvedAt = resolvedAt;
     }
 
     // ===== Conteggio set vinti (usato da MatchService e PlayerService) =====
