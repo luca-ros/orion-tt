@@ -7,6 +7,7 @@ import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.MatchRepository;
 import it.aitho.oriontt.repositories.MatchSetRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,6 +18,8 @@ import java.util.List;
 @Service
 public class MatchService {
 
+    private static final int AUTO_CONFIRM_HOURS = 24;     // conferme: dopo 24h → FINISHED
+    private static final int REFEREE_HOURS = 12;          // arbitro: dopo 12h → decide l'admin
     private final MatchRepository matchRepository;
     private final MatchSetRepository matchSetRepository;
     private final PlayerService playerService;
@@ -344,5 +347,30 @@ public class MatchService {
         if (winnerId.equals(match.getPlayer1().getId())) return match.getPlayer1();
         if (winnerId.equals(match.getPlayer2().getId())) return match.getPlayer2();
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Winner must be one of the two players");
+    }
+
+    // TIMER: Spring lo chiama da solo ogni 10 minuti (600000 ms), senza nessuna richiesta HTTP
+    @Scheduled(fixedDelay = 600000)
+    @Transactional
+    public void processExpiredMatches() {
+        LocalDateTime now = LocalDateTime.now();
+
+        // A · nessuno ha risposto in 24h → il risultato si dà per buono
+        List<Match> toConfirm = matchRepository.findByStatusAndFinishedAtBefore(
+                MatchStatus.PENDING_CONFIRMATION, now.minusHours(AUTO_CONFIRM_HOURS));
+        for (Match match : toConfirm) {
+            match.setStatus(MatchStatus.FINISHED);
+            match.setCloseReason(CloseReason.NORMAL);
+        }
+
+        // B · l'arbitro non ha deciso in 12h → passa all'admin (resta DISPUTED)
+        List<Match> toEscalate = matchRepository.findByStatusAndEscalatedToAdminFalseAndDisputedAtBefore(
+                MatchStatus.DISPUTED, now.minusHours(REFEREE_HOURS));
+        for (Match match : toEscalate) {
+            match.setEscalatedToAdmin(true);
+        }
+
+        matchRepository.saveAll(toConfirm);      // UPDATE di tutte le partite cambiate
+        matchRepository.saveAll(toEscalate);
     }
 }
