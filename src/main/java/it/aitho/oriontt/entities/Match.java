@@ -66,7 +66,7 @@ public class Match {
     private LocalDateTime disputedAt;
 
     // chi deve decidere la contestazione: false = arbitro terzo, true = admin
-    @Column(name = "escaleted_to_admin")
+    @Column(name = "escalated_to_admin")
     private boolean escalatedToAdmin;
 
     // il giocatore che ha rifiutato il risultato (tracciabilità)
