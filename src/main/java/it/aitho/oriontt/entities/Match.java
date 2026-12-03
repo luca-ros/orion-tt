@@ -60,6 +60,21 @@ public class Match {
     @Column(name = "player_2_confirmed")
     private boolean player2Confirmed;
 
+    // quando un giocatore ha rifiutato → parte il timer di 12h dell'arbitro
+    // NULL finché la partita non è contestata
+    @Column(name = "disputed_at")
+    private LocalDateTime disputedAt;
+
+    // chi deve decidere la contestazione: false = arbitro terzo, true = admin
+    @Column(name = "escaleted_to_admin")
+    private boolean escalatedToAdmin;
+
+    // il giocatore che ha rifiutato il risultato (tracciabilità)
+    @ManyToOne
+    @JoinColumn(name = "disputed_by_player_id")
+    private Player disputedBy;
+
+
     // costruttore vuoto: serve a JPA/Hibernate per creare l'oggetto Match
     // quando legge una riga dalla tabella matches
     public Match() {
@@ -154,6 +169,30 @@ public class Match {
 
     public void setPlayer2Confirmed(boolean player2Confirmed) {
         this.player2Confirmed = player2Confirmed;
+    }
+
+    public LocalDateTime getDisputedAt() {
+        return disputedAt;
+    }
+
+    public void setDisputedAt(LocalDateTime disputedAt) {
+        this.disputedAt = disputedAt;
+    }
+
+    public boolean isEscalatedToAdmin() {
+        return escalatedToAdmin;
+    }
+
+    public void setEscalatedToAdmin(boolean escalatedToAdmin) {
+        this.escalatedToAdmin = escalatedToAdmin;
+    }
+
+    public Player getDisputedBy() {
+        return disputedBy;
+    }
+
+    public void setDisputedBy(Player disputedBy) {
+        this.disputedBy = disputedBy;
     }
 
     // ===== Conteggio set vinti (usato da MatchService e PlayerService) =====

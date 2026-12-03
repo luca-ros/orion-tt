@@ -428,4 +428,41 @@ class MatchServiceTest {
         assertFalse(result.isPlayer2Confirmed());
     }
 
+    @Test
+    void rejectMatch_whenClosedByPlayer_setsDisputedAndEscalatesToAdmin() {
+        // Arrange
+        Player player1 = getPlayerMock(1L);
+        Player player2 = getPlayerMock(2L);
+
+        Match match = getMatchMock();                          // id 1, parte SCHEDULED
+        match.setStatus(MatchStatus.PENDING_CONFIRMATION);     // aspetta le conferme → il blocco 3 non lancia 409
+        match.setPlayer1(player1);
+        match.setPlayer2(player2);
+        match.setClosedBy(player1);                            // ha chiuso un GIOCATORE → niente arbitro terzo
+        match.setWinner(player1);                              // vincitore calcolato dai set: deve RESTARE
+        match.setPlayer1Confirmed(true);                       // chi ha chiuso ha già confermato
+
+        // 1. when → findById(1L) restituisce la partita
+        when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
+        // 2. when → chi rifiuta? getPlayerByAccountIdOrThrow(ACCOUNT_ID) restituisce ???
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(player2);
+        // 3. when → save restituisce la stessa partita
+        when(matchRepository.save(any(Match.class))).thenReturn(match);
+        // Act: chiamo il Service VERO (matchService) sulla partita 1, come l'account ACCOUNT_ID (= player2)
+        Match result = matchService.rejectMatch(1L, ACCOUNT_ID);
+
+        // Assert
+        // 1. la partita è contestata
+        assertEquals(MatchStatus.DISPUTED, result.getStatus());
+
+        // 2. ha chiuso un giocatore → decide l'admin
+        assertTrue(result.isEscalatedToAdmin());
+
+        // 3. chi ha rifiutato è il player 2
+        assertEquals(player2, result.getDisputedBy());
+
+        // 4. il vincitore NON è stato cancellato
+        assertNotNull(result.getWinner());
+    }
+
 }

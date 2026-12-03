@@ -257,9 +257,21 @@ public class MatchService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the players of this match can reject");
         }
 
-        // blocco 5: annullata → niente vincitore
-        match.setStatus(MatchStatus.CANCELLED);
-        match.setWinner(null);
+        // blocco 5: contestata → decide un terzo (il winner calcolato dai set RESTA)
+        // 1. nuovo stato
+        match.setStatus(MatchStatus.DISPUTED);
+        // 2. quando è stata contestata → parte il timer di 12h
+        match.setDisputedAt(LocalDateTime.now());
+        // 3. chi ha rifiutato → il giocatore loggato (variabile del blocco 2)
+        match.setDisputedBy(player);
+
+        // 4. chi decide? l'admin se non c'è un arbitro terzo
+        Player closedBy = match.getClosedBy();
+        boolean refereeIsPlayer = closedBy == null
+                || closedBy.getId().equals(match.getPlayer1().getId())
+                || closedBy.getId().equals(match.getPlayer2().getId());
+
+        match.setEscalatedToAdmin(refereeIsPlayer);
 
         return matchRepository.save(match);
     }
