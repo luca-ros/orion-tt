@@ -1,5 +1,6 @@
 package it.aitho.oriontt.dto;
 
+import it.aitho.oriontt.entities.CloseReason;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.entities.MatchSet;
 import it.aitho.oriontt.entities.MatchStatus;
@@ -22,15 +23,21 @@ public class MatchDTO {
     private MatchPlayerDTO winner;      // si salva alla chiusura dell'ultimo set · null finché si gioca e se CANCELLED
     private List<MatchSetDTO> sets;
 
-    // NUOVI: servono al frontend per decidere a chi mostrare i pulsanti Conferma / Rifiuta
+    // conferma: servono al frontend per decidere a chi mostrare i pulsanti Conferma / Rifiuta
     private MatchPlayerDTO closedBy;    // chi ha chiuso l'ultimo set (giocatore o arbitro esterno) · null finché si gioca
     private boolean player1Confirmed;   // player1 ha confermato il risultato?
     private boolean player2Confirmed;   // player2 ha confermato il risultato?
 
+    // contestazione: servono al frontend per mostrare chi decide e i pulsanti giusti
+    private boolean escalatedToAdmin;   // true = decide l'admin · false = l'arbitro terzo (closedBy)
+    private MatchPlayerDTO disputedBy;  // chi ha rifiutato il risultato · null se mai contestata
+    private CloseReason closeReason;    // NORMAL · RETIRED · WALKOVER · null se non ancora chiusa
+
     public MatchDTO(Long id, MatchStatus status, Date plannedDate, LocalDateTime finishedAt,
                     MatchPlayerDTO player1, MatchPlayerDTO player2, MatchPlayerDTO winner,
                     List<MatchSetDTO> sets,
-                    MatchPlayerDTO closedBy, boolean player1Confirmed, boolean player2Confirmed) {
+                    MatchPlayerDTO closedBy, boolean player1Confirmed, boolean player2Confirmed,
+                    boolean escalatedToAdmin, MatchPlayerDTO disputedBy, CloseReason closeReason) {
         this.id = id;
         this.status = status;
         this.plannedDate = plannedDate;
@@ -42,7 +49,10 @@ public class MatchDTO {
         this.closedBy = closedBy;
         this.player1Confirmed = player1Confirmed;
         this.player2Confirmed = player2Confirmed;
-    }
+        this.escalatedToAdmin = escalatedToAdmin;
+        this.disputedBy = disputedBy;
+        this.closeReason = closeReason;
+    }   // ← qui si CHIUDE il costruttore
 
     // Converte Match (Entity) → MatchDTO
     public static MatchDTO from(Match match) {
@@ -67,7 +77,10 @@ public class MatchDTO {
                 sets,
                 MatchPlayerDTO.from(match.getClosedBy()),  // null finché la partita non è chiusa → from lo gestisce
                 match.isPlayer1Confirmed(),
-                match.isPlayer2Confirmed()
+                match.isPlayer2Confirmed(),
+                match.isEscalatedToAdmin(),                //  chi decide la contestazione
+                MatchPlayerDTO.from(match.getDisputedBy()),//  chi ha rifiutato (null se mai contestata)
+                match.getCloseReason()                     //  come si è chiusa
         );
     }
 
@@ -80,7 +93,10 @@ public class MatchDTO {
     public MatchPlayerDTO getWinner() { return winner; }
     public List<MatchSetDTO> getSets() { return sets; }
     public MatchPlayerDTO getClosedBy() { return closedBy; }
-    // per i boolean "is..." → nel JSON escono come "player1Confirmed" e "player2Confirmed"
+    // per i boolean "is..." → nel JSON escono senza "is": "player1Confirmed", "escalatedToAdmin"…
     public boolean isPlayer1Confirmed() { return player1Confirmed; }
     public boolean isPlayer2Confirmed() { return player2Confirmed; }
+    public boolean isEscalatedToAdmin() { return escalatedToAdmin; }
+    public MatchPlayerDTO getDisputedBy() { return disputedBy; }
+    public CloseReason getCloseReason() { return closeReason; }
 }
