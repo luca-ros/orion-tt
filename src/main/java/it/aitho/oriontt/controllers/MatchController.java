@@ -1,9 +1,6 @@
 package it.aitho.oriontt.controllers;
 
-import it.aitho.oriontt.dto.CreateMatchRequestDTO;
-import it.aitho.oriontt.dto.MatchDTO;
-import it.aitho.oriontt.dto.ResolveMatchRequestDTO;
-import it.aitho.oriontt.dto.UpdateSetRequestDTO;
+import it.aitho.oriontt.dto.*;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.services.MatchService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -94,6 +91,16 @@ public class MatchController {
         Long accountId = Long.valueOf(jwt.getSubject());                        // id dell'account dal token
         boolean isAdmin = "ADMIN".equals(jwt.getClaimAsString("role"));         // true solo per l'admin
         return MatchDTO.from(matchService.resolveMatch(id, accountId, request, isAdmin));
+    }
+
+    // PATCH /api/matches/6/correction → SOLO admin: corregge una partita FINISHED (o DISPUTED passata a lui)
+    @PatchMapping("/{id}/correction")
+    public MatchDTO correctMatch(@PathVariable Long id,
+                                 @AuthenticationPrincipal Jwt jwt,
+                                 @RequestBody CorrectionRequestDTO request) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        boolean isAdmin = "ADMIN".equals(jwt.getClaimAsString("role"));
+        return MatchDTO.from(matchService.correctMatch(id, accountId, request, isAdmin));
     }
 
 }

@@ -1,9 +1,11 @@
 package it.aitho.oriontt.services;
 
+import it.aitho.oriontt.dto.CorrectionRequestDTO;
 import it.aitho.oriontt.dto.CreateMatchRequestDTO;
 import it.aitho.oriontt.dto.ResolveMatchRequestDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
 import it.aitho.oriontt.entities.*;
+import it.aitho.oriontt.repositories.MatchCorrectionRepository;
 import it.aitho.oriontt.repositories.MatchRepository;
 import it.aitho.oriontt.repositories.MatchSetRepository;
 import org.springframework.http.HttpStatus;
@@ -23,12 +25,14 @@ public class MatchService {
     private final MatchRepository matchRepository;
     private final MatchSetRepository matchSetRepository;
     private final PlayerService playerService;
+    private final MatchCorrectionRepository matchCorrectionRepository;
 
     // Costruttore: Spring passa qui i Repository e il PlayerService (constructor injection)
-    public MatchService(MatchRepository matchRepository, MatchSetRepository matchSetRepository, PlayerService playerService) {
+    public MatchService(MatchRepository matchRepository, MatchSetRepository matchSetRepository, PlayerService playerService, MatchCorrectionRepository matchCorrectionRepository) {
         this.matchRepository = matchRepository;
         this.matchSetRepository = matchSetRepository;
         this.playerService = playerService;
+        this.matchCorrectionRepository = matchCorrectionRepository;
     }
 
     // Restituisce tutte le partite della tabella matches
@@ -338,6 +342,139 @@ public class MatchService {
 
         return matchRepository.save(match);   // blocco 7: UPDATE matches
     }
+
+    // CORREZIONE ADMIN: PATCH /api/matches/{id}/correction
+// la partita NON torna mai indietro di stato: resta FINISHED (o va in CANCELLED) e la modifica va nello storico
+    @Transactional
+    public Match correctMatch(Long id, Long accountId, CorrectionRequestDTO request, boolean isAdmin) {
+
+        // 403: solo l'admin può correggere (problema di PERSONA)
+        if (!isAdmin) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the admin can correct a match");
+        }
+
+        // 400 / 404 sulla partita
+        Match match = getMatchById(id);
+
+        // 409: si corregge solo una FINISHED o una DISPUTED già passata all'admin (problema di STATO)
+        boolean correctable = match.getStatus() == MatchStatus.FINISHED
+                || (match.getStatus() == MatchStatus.DISPUTED && match.isEscalatedToAdmin());
+        if (!correctable) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match cannot be corrected");
+        }
+
+        // 400: tipo e motivo obbligatori
+        if (request.getType() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Correction type is required");
+        }
+        if (request.getReason() == null || request.getReason().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reason is required");
+        }
+
+        // foto "PRIMA" della modifica, per lo storico
+        String oldValue = describe(match);
+
+        switch (request.getType()) {
+            case SETS -> {
+                replaceSets(match, request.getSets());           // valida + aggiorna i set (400 se non validi)
+                // fonte unica di verità: il vincitore si RICALCOLA dai set, non si sceglie
+                match.setWinner(match.countSetsWonByPlayer1() == 3 ? match.getPlayer1() : match.getPlayer2());
+                match.setStatus(MatchStatus.FINISHED);
+                match.setCloseReason(CloseReason.NORMAL);
+            }
+            case WINNER -> {
+                if (request.getCloseReason() != CloseReason.RETIRED && request.getCloseReason() != CloseReason.WALKOVER) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "closeReason must be RETIRED or WALKOVER");
+                }
+                match.setWinner(getWinnerFromRequest(match, request.getWinnerId()));   // riuso dalla Fase 2
+                match.setStatus(MatchStatus.FINISHED);
+                match.setCloseReason(request.getCloseReason());
+            }
+            case CANCEL -> {
+                match.setStatus(MatchStatus.CANCELLED);
+                match.setWinner(null);
+            }
+        }
+
+        // tracciabilità sulla partita (utile se era DISPUTED: ora è decisa)
+        match.setResolvedByAccountId(accountId);
+        match.setResolvedAt(LocalDateTime.now());
+
+        // storico: una riga con prima e dopo
+        matchCorrectionRepository.save(new MatchCorrection(
+                match, accountId, request.getType(), request.getReason(), oldValue, describe(match)));
+
+        return matchRepository.save(match);
+    }
+
+    // private: sostituisce i punteggi dei set con quelli corretti (la posizione nella lista = numero del set)
+// regole: ogni set valido, alla fine UNO solo arriva a 3, e nessun set dopo che la partita è decisa
+    private void replaceSets(Match match, List<UpdateSetRequestDTO> newSets) {
+        if (newSets == null || newSets.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sets are required");
+        }
+
+        int won1 = 0, won2 = 0;
+        for (int i = 0; i < newSets.size(); i++) {
+            if (won1 == 3 || won2 == 3) {      // c'è un set DOPO che qualcuno aveva già vinto
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many sets");
+            }
+            UpdateSetRequestDTO s = newSets.get(i);
+            validateSetScore(s.getPlayer1Points(), s.getPlayer2Points());   // 400 se non valido
+            if (s.getPlayer1Points() > s.getPlayer2Points()) won1++; else won2++;
+        }
+        if (won1 != 3 && won2 != 3) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nobody won 3 sets");
+        }
+
+        List<MatchSet> sets = match.getMatchSets();
+        // aggiorno i set esistenti o ne creo di nuovi
+        for (int i = 0; i < newSets.size(); i++) {
+            MatchSet set;
+            if (i < sets.size()) {
+                set = sets.get(i);                    // esiste → UPDATE
+            } else {
+                set = new MatchSet();                 // non esiste → INSERT
+                set.setMatch(match);
+                set.setSetNumber(i + 1);
+                sets.add(set);
+            }
+            set.setPlayer1Points(newSets.get(i).getPlayer1Points());
+            set.setPlayer2Points(newSets.get(i).getPlayer2Points());
+            matchSetRepository.save(set);
+        }
+        // set in più rispetto alla correzione (es. era 3-2, diventa 3-0) → DELETE
+        while (sets.size() > newSets.size()) {
+            MatchSet extra = sets.remove(sets.size() - 1);
+            matchSetRepository.delete(extra);
+        }
+    }
+
+    // private: regola del set (stessa di updateSet) → 400 se non valido
+    private void validateSetScore(Integer p1, Integer p2) {
+        if (p1 == null || p2 == null || p1 < 0 || p2 < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid score");
+        }
+        int max = Math.max(p1, p2);
+        int diff = Math.abs(p1 - p2);
+        boolean valid = (max == 11 && diff >= 2) || (max > 11 && diff == 2);
+        if (!valid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid score");
+        }
+    }
+
+    // private: la partita in una riga leggibile, per lo storico (es. "FINISHED · 11-7 9-11 11-5 11-8 · winner 1 · NORMAL")
+    private String describe(Match match) {
+        StringBuilder sb = new StringBuilder(match.getStatus().name()).append(" · ");
+        for (MatchSet s : match.getMatchSets()) {
+            sb.append(s.getPlayer1Points()).append("-").append(s.getPlayer2Points()).append(" ");
+        }
+        sb.append("· winner ").append(match.getWinner() == null ? "-" : match.getWinner().getId());
+        sb.append(" · ").append(match.getCloseReason() == null ? "-" : match.getCloseReason());
+        return sb.toString();
+    }
+
+
 
     // private: il vincitore indicato nel Body deve essere player1 o player2 → altrimenti 400
     private Player getWinnerFromRequest(Match match, Long winnerId) {
