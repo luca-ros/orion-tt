@@ -1,11 +1,14 @@
 package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.AccountDTO;
+import it.aitho.oriontt.dto.FitetCardUpdateDTO;
 import it.aitho.oriontt.dto.RegisterRequestDTO;
 import it.aitho.oriontt.dto.UpdateStatusRequestDTO;
 import it.aitho.oriontt.entities.AccountStatus;
 import it.aitho.oriontt.services.AccountService;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -43,4 +46,11 @@ public class AccountController {
         return accountService.getAccounts(status);
     }
 
+    // PATCH /api/accounts/me/fitet-card → il giocatore loggato modifica (o toglie) la SUA tessera
+    @PatchMapping("/me/fitet-card")
+    public AccountDTO updateMyFitetCard(@AuthenticationPrincipal Jwt jwt,
+                                        @RequestBody FitetCardUpdateDTO request) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        return accountService.updateMyFitetCard(accountId, request.getFitetCardNumber());
+    }
 }

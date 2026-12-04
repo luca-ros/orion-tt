@@ -16,4 +16,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     // avvio: esiste già almeno un ADMIN?
     boolean existsByRole(AccountRole role);
+
+    // esiste un account con questa tessera che NON sia quello con questo id?
+// → SELECT ... WHERE fitet_card_number = ? AND id <> ?
+    boolean existsByFitetCardNumberAndIdNot(String fitetCardNumber, Long id);
 }

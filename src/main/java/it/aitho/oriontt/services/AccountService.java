@@ -157,4 +157,34 @@ public class AccountService {
                 account.getEmail(), account.getFitetCardNumber(), account.getStatus(),
                 account.getCreatedAt(), account.getReviewedAt());
     }
+
+    // PATCH /api/accounts/me/fitet-card → il giocatore loggato modifica (o toglie) la SUA tessera
+    public AccountDTO updateMyFitetCard(Long accountId, String fitetCardNumber) {
+
+        // 1. 404 se l'account non esiste
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+
+        // 2. pulizia della tessera:
+        //    null, vuota o solo spazi → null (nessuna tessera, MAI "": due "" sarebbero "uguali" per il 409)
+        //    altrimenti tolgo gli spazi all'inizio e alla fine (" 1027354 " → "1027354")
+        String cleanCard = null;
+        if (fitetCardNumber != null && !fitetCardNumber.isBlank()) {
+            cleanCard = fitetCardNumber.trim();
+        }
+
+        // 3. 409 se un ALTRO account ha già questa tessera (AndIdNot = "tutti tranne me")
+        //    solo per le tessere vere: togliere la tessera (null) non può mai essere un conflitto
+        if (cleanCard != null && accountRepository.existsByFitetCardNumberAndIdNot(cleanCard, accountId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "FITeT card already used by another account");
+        }
+
+        // 4. salvo la tessera nell'account (è l'Entity: il dato vero, nel DB)
+        account.setFitetCardNumber(cleanCard);
+        Account saved = accountRepository.save(account);
+
+        // 5. rispondo con l'AccountDTO (toDTO: metodo privato di questo Service, riga 155)
+        return toDTO(saved);
+    }
+
 }
