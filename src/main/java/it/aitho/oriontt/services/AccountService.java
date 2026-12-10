@@ -179,11 +179,19 @@ public class AccountService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "FITeT card already used by another account");
         }
 
-        // 4. salvo la tessera nell'account (è l'Entity: il dato vero, nel DB)
+        // 4. se la tessera è CAMBIATA (anche tolta), l'ID ATLETA salvato non è più valido:
+        //    lo azzero, così il prossimo refresh rifà la ricerca con la tessera nuova.
+        //    Objects.equals gestisce i null: null == null → true, null vs "1027354" → false (nessun errore)
+        //    Se risalva la stessa tessera, non cambia niente e non si rifà la ricerca.
+        if (!java.util.Objects.equals(account.getFitetCardNumber(), cleanCard)) {
+            account.setFitetAthleteId(null);
+        }
+
+        // 5. salvo la tessera nell'account (è l'Entity: il dato vero, nel DB)
         account.setFitetCardNumber(cleanCard);
         Account saved = accountRepository.save(account);
 
-        // 5. rispondo con l'AccountDTO (toDTO: metodo privato di questo Service, riga 155)
+        // 6. rispondo con l'AccountDTO (toDTO: metodo privato di questo Service, riga 155)
         return toDTO(saved);
     }
 
