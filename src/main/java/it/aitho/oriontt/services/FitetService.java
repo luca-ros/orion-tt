@@ -1,73 +1,155 @@
 package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.fitet.FitetRankingResponseDTO;
+import it.aitho.oriontt.entities.Account;
+import it.aitho.oriontt.entities.FitetRanking;
+import it.aitho.oriontt.repositories.AccountRepository;
+import it.aitho.oriontt.repositories.FitetRankingRepository;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.util.List;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class FitetService {
 
-    private static final String BASE_URL = "http://archivio.fitet.org/"; // solo HTTP, l'HTTPS non funziona
+    // ===== CAMPI =====
+    private static final String BASE_URL = "http://archivio.fitet.org/";                       // solo HTTP, l'HTTPS non funziona
+    private static final DateTimeFormatter FITET_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy"); // formato date FITeT: 29/11/2026
+    private static final Pattern ATHLETE_ID = Pattern.compile("ATLETA=(\\d+)");                // "ATLETA=" seguito da sole cifre
 
-    // ===== record = classi "contenitore" per il JSON di risposta =====
-    public record TeamSeason(String season, String championship, Integer groupCode, Integer seasonCode,
-                             String team, Integer position, int played, int won, int lost, int winPercent) {}
-    public record RankingEntry(String date, Integer position, int points, String category) {}
-    public record Tournament(String season, String date, String region, String name, String event, String round) {}
-    public record FitetRanking(String cardNumber, String athleteId, String fullName,
-                               TeamSeason currentTeam, RankingEntry currentRanking,
-                               List<TeamSeason> teams, List<RankingEntry> rankingHistory,
-                               List<Tournament> regionalTournaments) {}
+    private final AccountRepository accountRepository;
+    private final FitetRankingRepository fitetRankingRepository;
 
-    public FitetRankingResponseDTO getFitetRanking(String cardNumber) {
+    // ===== COSTRUTTORE: Spring inietta i Repository =====
+    public FitetService(AccountRepository accountRepository, FitetRankingRepository fitetRankingRepository) {
+        this.accountRepository = accountRepository;
+        this.fitetRankingRepository = fitetRankingRepository;
+    }
+
+    // POST /api/fitet/me/refresh → va alla FITeT, legge la classifica e la salva nel DB
+    public FitetRankingResponseDTO refreshMyRanking(Long accountId) {
+
+        // 1. 404 se l'account non esiste
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+
+        // 2. 400 se il giocatore non ha ancora inserito la tessera
+        String cardNumber = account.getFitetCardNumber();
+        if (cardNumber == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No FITeT card registered");
+        }
+
         try {
-            // ===== CHIAMATA 1: ricerca per tessera (POST con form) =====
-            Document search = fetch(Jsoup.connect(BASE_URL + "corpo.php")
-                    .data("group1", "two")        // "two" = cerca per numero tessera
-                    .data("tess", cardNumber)
-                    .data("Submit1", "cerca")
-                    .method(Connection.Method.POST));
-
-            pause(2000); // PAUSA DI 2 SECONDI PRIMA DELLA SECONDA CHIAMATA
-
-            // cerca il primo link che contiene "ATLETA=" → es. scheda.php?ATLETA=833999
-            Element link = search.selectFirst("a[href*=ATLETA=]");
-            if (link == null) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tessera non trovata: " + cardNumber);
+            // 3. ID ATLETA: se non è salvato, lo cerca con la tessera (chiamata 1) e lo salva nell'Account
+            //    → dalla volta dopo questa chiamata si salta
+            String athleteId = account.getFitetAthleteId();
+            if (athleteId == null) {
+                athleteId = findAthleteId(cardNumber);
+                account.setFitetAthleteId(athleteId);
+                accountRepository.save(account);
+                pause(2000); // pausa tra le due chiamate, per non "martellare" la FITeT
             }
-            String href = link.attr("href");
-            String athleteId = href.substring(href.indexOf("ATLETA=") + 7);
 
-            // testo del link: "1027354 - ROSANO NUNZIO LUCA (...)" → prende solo il nome
-            String fullName = link.text().replaceFirst("^\\d+\\s*-\\s*", "").replaceFirst("\\s*\\(.*$", "");
-
-            // ===== CHIAMATA 2: dettaglio atleta (GET) =====
+            // 4. Chiamata 2: pagina dettaglio → storico classifica (#fragment-4)
             Document detail = fetch(Jsoup.connect(BASE_URL + "scheda_dettaglio_atleta.php?ATLETA=" + athleteId)
                     .method(Connection.Method.GET));
 
-            List<TeamSeason> teams = parseTeams(detail);
-            List<RankingEntry> ranking = parseRanking(detail);
-            List<Tournament> tournaments = parseTournaments(detail);
+            // salta l'intestazione e prende la PRIMA riga = rilevazione più recente
+            Element latestRow = detail.select("#fragment-4 tr").stream()
+                    .skip(1)
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No FITeT ranking found"));
+            Elements td = latestRow.select("td"); // celle: data | posizione | punti | categoria
 
-            // REPOSITORY FITET_RANKING.SAVE(athlete_id, points, position, category, last_update)
+            // 5. Aggiorna la riga esistente, oppure ne crea una nuova
+            FitetRanking ranking = fitetRankingRepository.findByAthleteId(athleteId)
+                    .orElse(new FitetRanking());
 
-            return new FitetRankingResponseDTO(cardNumber, athleteId, fullName,
-                    teams.isEmpty() ? null : teams.get(0),       // prima riga = stagione più recente
-                    ranking.isEmpty() ? null : ranking.get(0),   // prima riga = rilevazione più recente
-                    teams, ranking, tournaments);
+            ranking.setAthleteId(athleteId);
+            ranking.setRankingDate(LocalDate.parse(td.get(0).text(), FITET_DATE)); // "29/11/2026" → LocalDate
+            ranking.setPosition(toInt(td.get(1).text()));                          // può essere vuota → null
+            ranking.setPoints(toInt(td.get(2).text()));
+            ranking.setCategory(td.get(3).text());
+            ranking.setLastUpdate(LocalDateTime.now());                            // quando l'abbiamo letta NOI
+
+            FitetRanking saved = fitetRankingRepository.save(ranking);
+
+            // 6. Restituisce il DTO
+            return toDTO(saved);
 
         } catch (IOException e) {
-            // il sito FITeT non risponde o va in errore
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Errore nel contattare FITeT", e);
+            // 502 se il sito FITeT non risponde o va in errore
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Error contacting FITeT", e);
+
+        } catch (RuntimeException e) {
+            // i nostri errori (400, 404) passano invariati
+            if (e instanceof ResponseStatusException rse) throw rse;
+            // tutto il resto (numero o data illeggibili, cella mancante...) = pagina FITeT diversa dal previsto → 502
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unexpected FITeT format", e);
         }
+    }
+
+    // GET /api/fitet/me → legge SOLO dal DB, nessuna chiamata alla FITeT
+    public FitetRankingResponseDTO getMyRanking(Long accountId) {
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+
+        // nessun ID atleta = nessun refresh ancora fatto
+        if (account.getFitetAthleteId() == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No FITeT data yet");
+        }
+
+        FitetRanking ranking = fitetRankingRepository.findByAthleteId(account.getFitetAthleteId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No FITeT data yet"));
+
+        return toDTO(ranking);
+    }
+
+    // ===== METHOD PRIVATE DI SUPPORTO =====
+
+    // Chiamata 1: ricerca per tessera → restituisce l'ID ATLETA (es. "833999")
+    private String findAthleteId(String cardNumber) throws IOException {
+        Document search = fetch(Jsoup.connect(BASE_URL + "corpo.php")
+                .data("group1", "two")      // "two" = cerca per numero tessera
+                .data("tess", cardNumber)
+                .data("Submit1", "cerca")
+                .method(Connection.Method.POST));
+
+        // primo link che contiene "ATLETA=" → es. scheda.php?ATLETA=833999
+        Element link = search.selectFirst("a[href*=ATLETA=]");
+        if (link == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "FITeT card not found");
+        }
+
+        // prende SOLO le cifre dopo "ATLETA=" (se nel link ci fosse "&ALTRO=..." resta fuori)
+        Matcher matcher = ATHLETE_ID.matcher(link.attr("href"));
+        if (!matcher.find()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unexpected FITeT format");
+        }
+        return matcher.group(1); // group(1) = quello che sta tra le parentesi della regex → "833999"
+    }
+
+    // Entity → DTO (l'id interno non viene esposto)
+    private FitetRankingResponseDTO toDTO(FitetRanking ranking) {
+        return new FitetRankingResponseDTO(
+                ranking.getAthleteId(),
+                ranking.getPoints(),
+                ranking.getPosition(),
+                ranking.getCategory(),
+                ranking.getLastUpdate(),
+                ranking.getRankingDate());
     }
 
     // esegue la chiamata forzando la codifica windows-1252 (altrimenti gli accenti escono rotti)
@@ -80,58 +162,9 @@ public class FitetService {
         return response.parse();
     }
 
-    // ===== Campionati a squadre (#fragment-3), 1 riga di intestazione =====
-    private List<TeamSeason> parseTeams(Document doc) {
-        return doc.select("#fragment-3 tr").stream().skip(1).map(tr -> {
-            var td = tr.select("td");
-            String champHref = td.get(1).select("a").attr("href"); // ...Campionati.asp?CAMP=2016&ANNATA=41
-            return new TeamSeason(
-                    td.get(0).text(),
-                    td.get(1).text(),
-                    toInt(extract(champHref, "CAMP=")),
-                    toInt(extract(champHref, "ANNATA=")),
-                    td.get(3).text(),
-                    toInt(td.get(4).text()),
-                    toInt(td.get(5).text()),
-                    toInt(td.get(6).text()),
-                    toInt(td.get(7).text()),
-                    (int) Math.round(Double.parseDouble(td.get(8).text()))); // 14.2857 → 14
-        }).toList();
-    }
-
-    // ===== Storico classifica (#fragment-4), 1 riga di intestazione =====
-    private List<RankingEntry> parseRanking(Document doc) {
-        return doc.select("#fragment-4 tr").stream().skip(1).map(tr -> {
-            var td = tr.select("td");
-            return new RankingEntry(
-                    td.get(0).text(),
-                    toInt(td.get(1).text()),   // vuota prima del 30/06/2026 → null (non 0)
-                    toInt(td.get(2).text()),
-                    td.get(3).text());
-        }).toList();
-    }
-
-    // ===== Tornei regionali (#fragment-2), 2 righe di intestazione =====
-    private List<Tournament> parseTournaments(Document doc) {
-        return doc.select("#fragment-2 tr").stream().skip(2).map(tr -> {
-            var td = tr.select("td");
-            return new Tournament(td.get(0).text(), td.get(1).text(), td.get(2).text(),
-                    td.get(3).text(), td.get(4).text(), td.get(5).text());
-        }).toList();
-    }
-
-    // testo → Integer; se vuoto restituisce null
+    // testo → Integer; se vuoto restituisce null (non 0)
     private Integer toInt(String value) {
         return (value == null || value.isBlank()) ? null : Integer.valueOf(value.trim());
-    }
-
-    // prende il numero dopo una chiave nell'URL, es. extract("...CAMP=2016&...", "CAMP=") → "2016"
-    private String extract(String url, String key) {
-        int i = url.indexOf(key);
-        if (i < 0) return null;
-        String rest = url.substring(i + key.length());
-        int end = rest.indexOf('&');
-        return end < 0 ? rest : rest.substring(0, end);
     }
 
     // ferma il thread per i millisecondi indicati
@@ -139,8 +172,7 @@ public class FitetService {
         try {
             Thread.sleep(millis);
         } catch (InterruptedException e) {
-            // se qualcuno interrompe la pausa, ripristina il flag di interruzione e prosegue
-            Thread.currentThread().interrupt();
+            Thread.currentThread().interrupt(); // ripristina il flag di interruzione
         }
     }
 }

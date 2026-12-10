@@ -44,6 +44,9 @@ public class Account {
     @Column(name = "fitet_card_number")
     private String fitetCardNumber;
 
+    @Column(name = "fitet_athlete_id", unique = true)
+    private String fitetAthleteId;
+
     // quando il giocatore si è iscritto (lo imposta AccountService.register)
     // null per gli account creati prima di questa modifica e per l'admin
     @Column(name = "created_at")
@@ -118,6 +121,14 @@ public class Account {
 
     public void setFitetCardNumber(String fitetCardNumber) {
         this.fitetCardNumber = fitetCardNumber;
+    }
+
+    public String getFitetAthleteId() {
+        return fitetAthleteId;
+    }
+
+    public void setFitetAthleteId(String fitetAthleteId) {
+        this.fitetAthleteId = fitetAthleteId;
     }
 
     public LocalDateTime getCreatedAt() {
