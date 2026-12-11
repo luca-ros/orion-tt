@@ -31,6 +31,7 @@ public class FitetService {
 
     // ===== CAMPI =====
     private static final String BASE_URL = "http://archivio.fitet.org/";                       // solo HTTP, l'HTTPS non funziona
+    private static final String PORTAL_URL = "https://portale.fitet.org/risultati/archivio/";  // portale risultati: classifiche dei gironi (HTTPS)
     private static final DateTimeFormatter FITET_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy"); // formato date FITeT: 29/11/2026
     private static final Pattern ATHLETE_ID = Pattern.compile("ATLETA=(\\d+)");                // "ATLETA=" seguito da sole cifre
     private static final int REFRESH_COOLDOWN_DAYS = 15; // un aggiornamento FITeT ogni 15 giorni per giocatore
@@ -114,7 +115,12 @@ public class FitetService {
             //    nessuna riga = l'atleta non gioca campionati a squadre → niente da salvare
             Optional<Element> teamRow = detail.select("#fragment-3 tr").stream().skip(1).findFirst();
             if (teamRow.isPresent()) {
-                saveTeam(athleteId, teamRow.get().select("td"));
+                FitetTeam team = saveTeam(athleteId, teamRow.get().select("td"));
+                // 6b. Classifica del girone: 1 chiamata in più, solo se conosciamo i codici del girone
+                if (team.getGroupCode() != null && team.getSeasonCode() != null) {
+                    pause(2000); // pausa tra le chiamate, per non "martellare" la FITeT
+                    saveStanding(team);
+                }
             }
 
             // 7. Restituisce il DTO (classifica + squadra)
@@ -174,7 +180,7 @@ public class FitetService {
 
     // Salva (o aggiorna) la squadra attuale dalla riga di "Campionati a squadre"
     // celle: stagione | campionato (link col girone) | tipo | squadra | posiz. | ID | V | S | %
-    private void saveTeam(String athleteId, Elements td) {
+    private FitetTeam saveTeam(String athleteId, Elements td) {
         FitetTeam team = fitetTeamRepository.findByAthleteId(athleteId).orElse(new FitetTeam());
 
         // link del campionato, es. ...Campionati.asp?CAMP=2016&ANNATA=41 → codici del girone e della stagione
@@ -192,7 +198,48 @@ public class FitetService {
         team.setLost(toInt(td.get(7).text()));
         team.setLastUpdate(LocalDateTime.now());
 
-        fitetTeamRepository.save(team);
+        return fitetTeamRepository.save(team);
+    }
+
+    // Classifica del girone (ClassificaSquadre.asp): cerca la riga della NOSTRA squadra e salva i suoi numeri.
+    // Se la pagina non risponde o cambia formato, NON blocca il refresh: restano i dati della squadra già salvati.
+    // colonne: Soc. | SQUADRA | Punti | ID | IV | IPa | IP | PaV | PaP | SV | SP | PV | PP | Pe
+    private void saveStanding(FitetTeam team) {
+        try {
+            Document standing = fetch(Jsoup.connect(PORTAL_URL + "ClassificaSquadre.asp?ANNATA=" + team.getSeasonCode()
+                    + "&CAMP=" + team.getGroupCode()).method(Connection.Method.GET));
+
+            // solo le righe delle squadre: quelle con il link "Percentuali.asp?SQUADRA=..." (le intestazioni non ce l'hanno)
+            List<Element> rows = standing.select("tr").stream()
+                    .filter(tr -> tr.selectFirst("a[href*=Percentuali.asp]") != null)
+                    .toList();
+
+            for (int i = 0; i < rows.size(); i++) {
+                Elements td = rows.get(i).select("td");
+                // i nomi FITeT hanno spazi doppi o finali ("RIPOSTO  ORION"): text() li normalizza, poi confronto senza maiuscole
+                if (!td.get(1).text().equalsIgnoreCase(team.getTeamName())) {
+                    continue;
+                }
+                team.setTeamCode(urlParam(td.get(1).select("a").attr("href"), "SQUADRA"));
+                team.setStandingPosition(i + 1);          // le righe sono già in ordine di classifica
+                team.setStandingTeams(rows.size());
+                team.setStandingPoints(toInt(td.get(2).text()));
+                team.setTiesPlayed(toInt(td.get(3).text()));
+                team.setTiesWon(toInt(td.get(4).text()));
+                team.setTiesDrawn(toInt(td.get(5).text()));
+                team.setTiesLost(toInt(td.get(6).text()));
+                team.setTeamGamesWon(toInt(td.get(7).text()));
+                team.setTeamGamesLost(toInt(td.get(8).text()));
+                team.setTeamSetsWon(toInt(td.get(9).text()));
+                team.setTeamSetsLost(toInt(td.get(10).text()));
+                team.setStandingUpdate(LocalDateTime.now());
+                fitetTeamRepository.save(team);
+                return;
+            }
+            // squadra non trovata nella classifica: niente da salvare (restano i dati precedenti)
+        } catch (IOException | RuntimeException e) {
+            // classifica non raggiungibile o formato diverso: il resto del refresh è già salvato, si va avanti
+        }
     }
 
     // numero di un parametro nell'URL, es. urlParam("...?CAMP=2016&ANNATA=41", "CAMP") → 2016 (null se manca)
@@ -205,7 +252,10 @@ public class FitetService {
     private FitetRankingResponseDTO toDTO(FitetRanking ranking) {
         FitetTeamDTO team = fitetTeamRepository.findByAthleteId(ranking.getAthleteId())
                 .map(t -> new FitetTeamDTO(t.getSeason(), t.getChampionship(), t.getTeamName(), t.getGroupCode(),
-                        t.getSeasonCode(), t.getPosition(), t.getPlayed(), t.getWon(), t.getLost()))
+                        t.getSeasonCode(), t.getPosition(), t.getPlayed(), t.getWon(), t.getLost(),
+                        t.getStandingPosition(), t.getStandingTeams(), t.getStandingPoints(),
+                        t.getTiesPlayed(), t.getTiesWon(), t.getTiesDrawn(), t.getTiesLost(),
+                        t.getTeamGamesWon(), t.getTeamGamesLost(), t.getTeamSetsWon(), t.getTeamSetsLost()))
                 .orElse(null);
 
         return new FitetRankingResponseDTO(
