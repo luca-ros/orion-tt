@@ -47,6 +47,11 @@ public class Account {
     @Column(name = "fitet_athlete_id", unique = true)
     private String fitetAthleteId;
 
+    // ultimo aggiornamento FITeT chiesto da questo account: il limite dei 15 giorni vale per l'ACCOUNT,
+    // così cambiare tessera (che azzera fitetAthleteId) non permette di aggirarlo
+    @Column(name = "fitet_last_refresh")
+    private java.time.LocalDateTime fitetLastRefresh;
+
     // quando il giocatore si è iscritto (lo imposta AccountService.register)
     // null per gli account creati prima di questa modifica e per l'admin
     @Column(name = "created_at")
@@ -145,5 +150,13 @@ public class Account {
 
     public void setReviewedAt(LocalDateTime reviewedAt) {
         this.reviewedAt = reviewedAt;
+    }
+
+    public java.time.LocalDateTime getFitetLastRefresh() {
+        return fitetLastRefresh;
+    }
+
+    public void setFitetLastRefresh(java.time.LocalDateTime fitetLastRefresh) {
+        this.fitetLastRefresh = fitetLastRefresh;
     }
 }

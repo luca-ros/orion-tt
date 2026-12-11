@@ -58,7 +58,12 @@ public class AccountService {
         account.setEmail(email);
         account.setStatus(AccountStatus.PENDING);
         account.setRole(AccountRole.PLAYER);
-        account.setFitetCardNumber(request.getFitetCardNumber());
+        // tessera facoltativa: pulita e validata come in updateMyFitetCard; 409 se è già di un altro account
+        String card = cleanFitetCard(request.getFitetCardNumber());
+        if (card != null && accountRepository.existsByFitetCardNumber(card)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "FITeT card already used by another account");
+        }
+        account.setFitetCardNumber(card);
 
         accountRepository.save(account);    // id null → INSERT nel DB
         return toDTO(account);              // Account → AccountDTO per la risposta
@@ -165,13 +170,8 @@ public class AccountService {
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
 
-        // 2. pulizia della tessera:
-        //    null, vuota o solo spazi → null (nessuna tessera, MAI "": due "" sarebbero "uguali" per il 409)
-        //    altrimenti tolgo gli spazi all'inizio e alla fine (" 1027354 " → "1027354")
-        String cleanCard = null;
-        if (fitetCardNumber != null && !fitetCardNumber.isBlank()) {
-            cleanCard = fitetCardNumber.trim();
-        }
+        // 2. pulizia e controllo della tessera (vedi cleanFitetCard)
+        String cleanCard = cleanFitetCard(fitetCardNumber);
 
         // 3. 409 se un ALTRO account ha già questa tessera (AndIdNot = "tutti tranne me")
         //    solo per le tessere vere: togliere la tessera (null) non può mai essere un conflitto
@@ -195,4 +195,19 @@ public class AccountService {
         return toDTO(saved);
     }
 
+
+    // Tessera FITeT pulita e controllata, usata sia all'iscrizione sia in updateMyFitetCard:
+    //   null, vuota o solo spazi → null (nessuna tessera, MAI "": due "" sarebbero "uguali" per il 409)
+    //   altrimenti tolgo gli spazi all'inizio e alla fine (" 1027354 " → "1027354")
+    //   400 se non sono solo cifre: questo valore viene mandato al sito FITeT, quindi niente testo libero
+    private String cleanFitetCard(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String card = raw.trim();
+        if (!card.matches("\\d{1,10}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "FITeT card must contain only digits");
+        }
+        return card;
+    }
 }

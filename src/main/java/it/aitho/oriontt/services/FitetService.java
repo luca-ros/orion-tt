@@ -68,17 +68,22 @@ public class FitetService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No FITeT card registered");
         }
 
-        // 2b. 429 se l'ultimo aggiornamento è di meno di 15 giorni fa → nessuna chiamata alla FITeT
-        if (account.getFitetAthleteId() != null) {
-            Optional<FitetRanking> existing = fitetRankingRepository.findByAthleteId(account.getFitetAthleteId());
-            if (existing.isPresent()) {
-                LocalDateTime nextRefresh = existing.get().getLastUpdate().plusDays(REFRESH_COOLDOWN_DAYS);
-                if (LocalDateTime.now().isBefore(nextRefresh)) {
-                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                            "Next FITeT refresh available on " + nextRefresh.toLocalDate());
-                }
+        // 2b. 429 se questo ACCOUNT ha aggiornato meno di 15 giorni fa → nessuna chiamata alla FITeT
+        //     (sull'account e non sulla riga della classifica: cambiare tessera non azzera il limite)
+        LocalDateTime previousRefresh = account.getFitetLastRefresh();
+        if (previousRefresh != null) {
+            LocalDateTime nextRefresh = previousRefresh.plusDays(REFRESH_COOLDOWN_DAYS);
+            if (LocalDateTime.now().isBefore(nextRefresh)) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Next FITeT refresh available on " + nextRefresh.toLocalDate());
             }
         }
+
+        // 2c. "prenoto" il refresh SUBITO, prima delle chiamate: un doppio clic o due schede aperte
+        //     trovano già la data nuova e ricevono 429 invece di partire in parallelo.
+        //     Se poi qualcosa va storto (FITeT giù, tessera non trovata), la prenotazione viene annullata.
+        account.setFitetLastRefresh(LocalDateTime.now());
+        accountRepository.save(account);
 
         try {
             // 3. ID ATLETA: se non è salvato, lo cerca con la tessera (chiamata 1) e lo salva nell'Account
@@ -137,15 +142,23 @@ public class FitetService {
             return toDTO(saved);
 
         } catch (IOException e) {
-            // 502 se il sito FITeT non risponde o va in errore
+            // 502 se il sito FITeT non risponde o va in errore → il refresh non conta, si può riprovare
+            cancelRefresh(account, previousRefresh);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Error contacting FITeT", e);
 
         } catch (RuntimeException e) {
+            cancelRefresh(account, previousRefresh);   // anche un errore (es. tessera non trovata) non consuma il refresh
             // i nostri errori (400, 404) passano invariati
             if (e instanceof ResponseStatusException rse) throw rse;
             // tutto il resto (numero o data illeggibili, cella mancante...) = pagina FITeT diversa dal previsto → 502
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unexpected FITeT format", e);
         }
+    }
+
+    // Annulla la "prenotazione" del refresh (rimette la data di prima): usato quando il refresh fallisce
+    private void cancelRefresh(Account account, LocalDateTime previousRefresh) {
+        account.setFitetLastRefresh(previousRefresh);
+        accountRepository.save(account);
     }
 
     // GET /api/fitet/me → legge SOLO dal DB, nessuna chiamata alla FITeT
