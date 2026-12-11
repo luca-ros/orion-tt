@@ -58,7 +58,12 @@ public class AccountService {
         account.setEmail(email);
         account.setStatus(AccountStatus.PENDING);
         account.setRole(AccountRole.PLAYER);
-        account.setFitetCardNumber(request.getFitetCardNumber());
+        // tessera facoltativa: pulita e validata come in updateMyFitetCard; 409 se è già di un altro account
+        String card = cleanFitetCard(request.getFitetCardNumber());
+        if (card != null && accountRepository.existsByFitetCardNumber(card)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "FITeT card already used by another account");
+        }
+        account.setFitetCardNumber(card);
 
         accountRepository.save(account);    // id null → INSERT nel DB
         return toDTO(account);              // Account → AccountDTO per la risposta
@@ -158,6 +163,9 @@ public class AccountService {
                 account.getCreatedAt(), account.getReviewedAt());
     }
 
+    // stesso intervallo del refresh FITeT (FitetService.REFRESH_COOLDOWN_DAYS)
+    private static final int CARD_CHANGE_COOLDOWN_DAYS = 9;
+
     // PATCH /api/accounts/me/fitet-card → il giocatore loggato modifica (o toglie) la SUA tessera
     public AccountDTO updateMyFitetCard(Long accountId, String fitetCardNumber) {
 
@@ -165,13 +173,8 @@ public class AccountService {
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
 
-        // 2. pulizia della tessera:
-        //    null, vuota o solo spazi → null (nessuna tessera, MAI "": due "" sarebbero "uguali" per il 409)
-        //    altrimenti tolgo gli spazi all'inizio e alla fine (" 1027354 " → "1027354")
-        String cleanCard = null;
-        if (fitetCardNumber != null && !fitetCardNumber.isBlank()) {
-            cleanCard = fitetCardNumber.trim();
-        }
+        // 2. pulizia e controllo della tessera (vedi cleanFitetCard)
+        String cleanCard = cleanFitetCard(fitetCardNumber);
 
         // 3. 409 se un ALTRO account ha già questa tessera (AndIdNot = "tutti tranne me")
         //    solo per le tessere vere: togliere la tessera (null) non può mai essere un conflitto
@@ -179,12 +182,44 @@ public class AccountService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "FITeT card already used by another account");
         }
 
-        // 4. salvo la tessera nell'account (è l'Entity: il dato vero, nel DB)
+        // 4. se la tessera è CAMBIATA (anche tolta), l'ID ATLETA salvato non è più valido:
+        //    lo azzero, così il prossimo refresh rifà la ricerca con la tessera nuova.
+        //    Objects.equals gestisce i null: null == null → true, null vs "1027354" → false (nessun errore)
+        //    Se risalva la stessa tessera, non cambia niente e non si rifà la ricerca.
+        if (!java.util.Objects.equals(account.getFitetCardNumber(), cleanCard)) {
+            // 429 se la tessera attuale è GIÀ VERIFICATA (ha dati FITeT) ed è stata cambiata meno di 9 giorni fa.
+            // Una tessera mai trovata (es. errore di battitura) si può correggere subito, senza limiti.
+            java.time.LocalDateTime changedAt = account.getFitetCardChangedAt();
+            if (account.getFitetAthleteId() != null && changedAt != null
+                    && java.time.LocalDateTime.now().isBefore(changedAt.plusDays(CARD_CHANGE_COOLDOWN_DAYS))) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "FITeT card can be changed again on " + changedAt.plusDays(CARD_CHANGE_COOLDOWN_DAYS).toLocalDate());
+            }
+            account.setFitetAthleteId(null);
+            account.setFitetCardChangedAt(java.time.LocalDateTime.now());
+        }
+
+        // 5. salvo la tessera nell'account (è l'Entity: il dato vero, nel DB)
         account.setFitetCardNumber(cleanCard);
         Account saved = accountRepository.save(account);
 
-        // 5. rispondo con l'AccountDTO (toDTO: metodo privato di questo Service, riga 155)
+        // 6. rispondo con l'AccountDTO (toDTO: metodo privato di questo Service, riga 155)
         return toDTO(saved);
     }
 
+
+    // Tessera FITeT pulita e controllata, usata sia all'iscrizione sia in updateMyFitetCard:
+    //   null, vuota o solo spazi → null (nessuna tessera, MAI "": due "" sarebbero "uguali" per il 409)
+    //   altrimenti tolgo gli spazi all'inizio e alla fine (" 1027354 " → "1027354")
+    //   400 se non sono solo cifre: questo valore viene mandato al sito FITeT, quindi niente testo libero
+    private String cleanFitetCard(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String card = raw.trim();
+        if (!card.matches("\\d{1,10}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "FITeT card must contain only digits");
+        }
+        return card;
+    }
 }
