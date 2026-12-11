@@ -163,6 +163,9 @@ public class AccountService {
                 account.getCreatedAt(), account.getReviewedAt());
     }
 
+    // stesso intervallo del refresh FITeT (FitetService.REFRESH_COOLDOWN_DAYS)
+    private static final int CARD_CHANGE_COOLDOWN_DAYS = 9;
+
     // PATCH /api/accounts/me/fitet-card → il giocatore loggato modifica (o toglie) la SUA tessera
     public AccountDTO updateMyFitetCard(Long accountId, String fitetCardNumber) {
 
@@ -184,7 +187,16 @@ public class AccountService {
         //    Objects.equals gestisce i null: null == null → true, null vs "1027354" → false (nessun errore)
         //    Se risalva la stessa tessera, non cambia niente e non si rifà la ricerca.
         if (!java.util.Objects.equals(account.getFitetCardNumber(), cleanCard)) {
+            // 429 se la tessera attuale è GIÀ VERIFICATA (ha dati FITeT) ed è stata cambiata meno di 9 giorni fa.
+            // Una tessera mai trovata (es. errore di battitura) si può correggere subito, senza limiti.
+            java.time.LocalDateTime changedAt = account.getFitetCardChangedAt();
+            if (account.getFitetAthleteId() != null && changedAt != null
+                    && java.time.LocalDateTime.now().isBefore(changedAt.plusDays(CARD_CHANGE_COOLDOWN_DAYS))) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "FITeT card can be changed again on " + changedAt.plusDays(CARD_CHANGE_COOLDOWN_DAYS).toLocalDate());
+            }
             account.setFitetAthleteId(null);
+            account.setFitetCardChangedAt(java.time.LocalDateTime.now());
         }
 
         // 5. salvo la tessera nell'account (è l'Entity: il dato vero, nel DB)

@@ -52,6 +52,11 @@ public class Account {
     @Column(name = "fitet_last_refresh")
     private java.time.LocalDateTime fitetLastRefresh;
 
+    // ultimo cambio di tessera: una tessera GIÀ VERIFICATA (con dati FITeT) si può cambiare una volta ogni 9 giorni,
+    // così togliere e rimettere la tessera non diventa un modo per aggiornare più spesso
+    @Column(name = "fitet_card_changed_at")
+    private java.time.LocalDateTime fitetCardChangedAt;
+
     // quando il giocatore si è iscritto (lo imposta AccountService.register)
     // null per gli account creati prima di questa modifica e per l'admin
     @Column(name = "created_at")
@@ -158,5 +163,13 @@ public class Account {
 
     public void setFitetLastRefresh(java.time.LocalDateTime fitetLastRefresh) {
         this.fitetLastRefresh = fitetLastRefresh;
+    }
+
+    public java.time.LocalDateTime getFitetCardChangedAt() {
+        return fitetCardChangedAt;
+    }
+
+    public void setFitetCardChangedAt(java.time.LocalDateTime fitetCardChangedAt) {
+        this.fitetCardChangedAt = fitetCardChangedAt;
     }
 }

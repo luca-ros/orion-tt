@@ -68,10 +68,11 @@ public class FitetService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No FITeT card registered");
         }
 
-        // 2b. 429 se questo ACCOUNT ha aggiornato meno di 15 giorni fa → nessuna chiamata alla FITeT
-        //     (sull'account e non sulla riga della classifica: cambiare tessera non azzera il limite)
+        // 2b. 429 se questo ACCOUNT ha aggiornato meno di 9 giorni fa E ha già i dati della tessera attuale.
+        //     Senza dati (tessera appena inserita o cambiata) il primo aggiornamento è sempre permesso:
+        //     a impedire gli abusi ci pensa il limite sul CAMBIO di tessera (AccountService.updateMyFitetCard).
         LocalDateTime previousRefresh = account.getFitetLastRefresh();
-        if (previousRefresh != null) {
+        if (previousRefresh != null && account.getFitetAthleteId() != null) {
             LocalDateTime nextRefresh = previousRefresh.plusDays(REFRESH_COOLDOWN_DAYS);
             if (LocalDateTime.now().isBefore(nextRefresh)) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
