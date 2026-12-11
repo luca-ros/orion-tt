@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,6 +29,7 @@ public class FitetService {
     private static final String BASE_URL = "http://archivio.fitet.org/";                       // solo HTTP, l'HTTPS non funziona
     private static final DateTimeFormatter FITET_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy"); // formato date FITeT: 29/11/2026
     private static final Pattern ATHLETE_ID = Pattern.compile("ATLETA=(\\d+)");                // "ATLETA=" seguito da sole cifre
+    private static final int REFRESH_COOLDOWN_DAYS = 15; // un aggiornamento FITeT ogni 15 giorni per giocatore
 
     private final AccountRepository accountRepository;
     private final FitetRankingRepository fitetRankingRepository;
@@ -49,6 +51,17 @@ public class FitetService {
         String cardNumber = account.getFitetCardNumber();
         if (cardNumber == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No FITeT card registered");
+        }
+
+        if (account.getFitetAthleteId() != null) {
+            Optional<FitetRanking> existing = fitetRankingRepository.findByAthleteId(account.getFitetAthleteId());
+            if (existing.isPresent()) {
+                LocalDateTime nextRefresh = existing.get().getLastUpdate().plusDays(REFRESH_COOLDOWN_DAYS);
+                if (LocalDateTime.now().isBefore(nextRefresh)) {
+                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                            "Next FITeT refresh available on " + nextRefresh.toLocalDate());
+                }
+            }
         }
 
         try {
