@@ -2,11 +2,14 @@ package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.fitet.FitetRankingResponseDTO;
 import it.aitho.oriontt.dto.fitet.FitetTeamDTO;
+import it.aitho.oriontt.dto.fitet.FitetTieDTO;
 import it.aitho.oriontt.entities.Account;
 import it.aitho.oriontt.entities.FitetRanking;
+import it.aitho.oriontt.entities.FitetGroupRound;
 import it.aitho.oriontt.entities.FitetTeam;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.FitetRankingRepository;
+import it.aitho.oriontt.repositories.FitetGroupRoundRepository;
 import it.aitho.oriontt.repositories.FitetTeamRepository;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
@@ -21,6 +24,8 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -39,13 +44,15 @@ public class FitetService {
     private final AccountRepository accountRepository;
     private final FitetRankingRepository fitetRankingRepository;
     private final FitetTeamRepository fitetTeamRepository;
+    private final FitetGroupRoundRepository fitetGroupRoundRepository;
 
     // ===== COSTRUTTORE: Spring inietta i Repository =====
     public FitetService(AccountRepository accountRepository, FitetRankingRepository fitetRankingRepository,
-                        FitetTeamRepository fitetTeamRepository) {
+                        FitetTeamRepository fitetTeamRepository, FitetGroupRoundRepository fitetGroupRoundRepository) {
         this.accountRepository = accountRepository;
         this.fitetRankingRepository = fitetRankingRepository;
         this.fitetTeamRepository = fitetTeamRepository;
+        this.fitetGroupRoundRepository = fitetGroupRoundRepository;
     }
 
     // POST /api/fitet/me/refresh → va alla FITeT, legge la classifica e la salva nel DB
@@ -120,6 +127,9 @@ public class FitetService {
                 if (team.getGroupCode() != null && team.getSeasonCode() != null) {
                     pause(2000); // pausa tra le chiamate, per non "martellare" la FITeT
                     saveStanding(team);
+                    // 6c. Calendario del girone: risultati di ogni incontro (1 chiamata in più)
+                    pause(2000);
+                    saveRounds(team);
                 }
             }
 
@@ -248,6 +258,119 @@ public class FitetService {
         return matcher.find() ? Integer.valueOf(matcher.group(1)) : null;
     }
 
+    // Calendario del girone (Calendario.asp): una TABLE per giornata, intestazione "N^ Giornata",
+    // poi una riga per incontro con 8 celle: data A | ora A | risultato A | casa | ospite | risultato R | ora R | data R
+    // (A = andata, R = ritorno: al ritorno casa e ospite si scambiano). Partita non giocata = " - ".
+    // Si salva tutto il girone: è uguale per tutti i giocatori della stessa squadra.
+    // Come la classifica, se qualcosa va storto NON blocca il refresh.
+    private void saveRounds(FitetTeam team) {
+        try {
+            Document calendar = fetch(Jsoup.connect(PORTAL_URL + "Calendario.asp?ANNO=" + team.getSeasonCode()
+                    + "&CAM=" + team.getGroupCode()).method(Connection.Method.GET));
+
+            List<FitetGroupRound> rounds = new ArrayList<>();
+            for (Element table : calendar.select("table")) {
+                // solo le tabelle "foglia": se una tabella ne contiene altre, le sue righe verrebbero contate due volte
+                if (table.select("table").size() > 1) {
+                    continue;
+                }
+                // numero della giornata dall'intestazione, es. "4^ Giornata" → 4 (tabelle senza intestazione: saltate)
+                Matcher roundMatcher = Pattern.compile("(\\d+)\\s*\\^\\s*Giornata", Pattern.CASE_INSENSITIVE).matcher(table.text());
+                if (!roundMatcher.find()) {
+                    continue;
+                }
+                int roundNumber = Integer.parseInt(roundMatcher.group(1));
+
+                for (Element tr : table.select("tr")) {
+                    Elements td = tr.select("td");
+                    if (td.size() != 8) {
+                        continue; // intestazione o riga vuota
+                    }
+                    String home = td.get(3).text();   // text() normalizza gli spazi doppi o finali dei nomi
+                    String away = td.get(4).text();
+                    // andata: "casa" gioca in casa · ritorno: si scambiano
+                    rounds.add(newRound(team, roundNumber, "ANDATA", td.get(0).text(), home, away, td.get(2).text()));
+                    rounds.add(newRound(team, roundNumber, "RITORNO", td.get(7).text(), away, home, td.get(5).text()));
+                }
+            }
+            if (rounds.isEmpty()) {
+                return; // pagina diversa dal previsto: teniamo il calendario già salvato
+            }
+
+            // sostituisce il calendario salvato del girone con quello appena letto
+            fitetGroupRoundRepository.deleteAll(
+                    fitetGroupRoundRepository.findBySeasonCodeAndGroupCode(team.getSeasonCode(), team.getGroupCode()));
+            fitetGroupRoundRepository.saveAll(rounds);
+        } catch (IOException | RuntimeException e) {
+            // calendario non raggiungibile o formato diverso: il resto del refresh è già salvato
+        }
+    }
+
+    // ⚠️ DA VERIFICARE sul ritorno: diamo per scontato che il risultato sia scritto come "squadra di casa - ospite"
+    // di QUEL incontro. Oggi si gioca l'andata, quindi lo vedremo quando ci saranno i primi ritorni.
+    private FitetGroupRound newRound(FitetTeam team, int roundNumber, String leg, String date,
+                                     String home, String away, String result) {
+        FitetGroupRound round = new FitetGroupRound();
+        round.setSeasonCode(team.getSeasonCode());
+        round.setGroupCode(team.getGroupCode());
+        round.setRoundNumber(roundNumber);
+        round.setLeg(leg);
+        round.setMatchDate(parseDate(date));
+        round.setHomeTeam(home);
+        round.setAwayTeam(away);
+        // risultato "4 - 3" → 4 e 3; " - " (non giocata) → null
+        Matcher score = Pattern.compile("(\\d+)\\s*-\\s*(\\d+)").matcher(result);
+        if (score.find()) {
+            round.setHomeGames(Integer.valueOf(score.group(1)));
+            round.setAwayGames(Integer.valueOf(score.group(2)));
+        }
+        round.setLastUpdate(LocalDateTime.now());
+        return round;
+    }
+
+    // "21/11/2026" → LocalDate; formato diverso o vuoto → null (la data non è indispensabile)
+    private LocalDate parseDate(String text) {
+        Matcher m = Pattern.compile("\\d{2}/\\d{2}/\\d{4}").matcher(text);
+        return m.find() ? LocalDate.parse(m.group(), FITET_DATE) : null;
+    }
+
+    // Punti in classifica di un incontro, dalle partite vinte (un incontro = 7 partite):
+    // 5-2, 6-1, 7-0 → 3 a chi vince, 0 a chi perde · 4-3 → 2 a chi vince, 1 a chi perde
+    private int tiePoints(int ourGames, int theirGames) {
+        if (ourGames > theirGames) {
+            return ourGames - theirGames >= 3 ? 3 : 2;   // vittoria netta o di misura
+        }
+        if (ourGames < theirGames) {
+            return theirGames - ourGames >= 3 ? 0 : 1;   // sconfitta netta o di misura
+        }
+        return 1;                                        // pareggio (non previsto con 7 partite): 1 punto
+    }
+
+    // Ultimi 5 incontri GIOCATI della squadra, dal più vecchio al più recente, visti dalla nostra parte
+    private List<FitetTieDTO> lastTies(FitetTeam team) {
+        if (team.getSeasonCode() == null || team.getGroupCode() == null) {
+            return List.of();
+        }
+        String us = team.getTeamName();
+        List<FitetTieDTO> ties = fitetGroupRoundRepository
+                .findBySeasonCodeAndGroupCode(team.getSeasonCode(), team.getGroupCode()).stream()
+                .filter(r -> r.getHomeGames() != null && r.getAwayGames() != null)               // solo giocati
+                .filter(r -> r.getHomeTeam().equalsIgnoreCase(us) || r.getAwayTeam().equalsIgnoreCase(us))
+                // ordine: data (se c'è), poi andata prima del ritorno, poi giornata
+                .sorted(Comparator.comparing(FitetGroupRound::getMatchDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(FitetGroupRound::getLeg)
+                        .thenComparing(FitetGroupRound::getRoundNumber))
+                .map(r -> {
+                    boolean home = r.getHomeTeam().equalsIgnoreCase(us);
+                    int our = home ? r.getHomeGames() : r.getAwayGames();
+                    int their = home ? r.getAwayGames() : r.getHomeGames();
+                    return new FitetTieDTO(r.getRoundNumber(), r.getLeg(), r.getMatchDate(),
+                            home ? r.getAwayTeam() : r.getHomeTeam(), home, our, their, tiePoints(our, their));
+                })
+                .toList();
+        return ties.size() > 5 ? ties.subList(ties.size() - 5, ties.size()) : ties;
+    }
+
     // Entity → DTO (l'id interno non viene esposto); la squadra si aggiunge se c'è
     private FitetRankingResponseDTO toDTO(FitetRanking ranking) {
         FitetTeamDTO team = fitetTeamRepository.findByAthleteId(ranking.getAthleteId())
@@ -255,7 +378,8 @@ public class FitetService {
                         t.getSeasonCode(), t.getPosition(), t.getPlayed(), t.getWon(), t.getLost(),
                         t.getStandingPosition(), t.getStandingTeams(), t.getStandingPoints(),
                         t.getTiesPlayed(), t.getTiesWon(), t.getTiesDrawn(), t.getTiesLost(),
-                        t.getTeamGamesWon(), t.getTeamGamesLost(), t.getTeamSetsWon(), t.getTeamSetsLost()))
+                        t.getTeamGamesWon(), t.getTeamGamesLost(), t.getTeamSetsWon(), t.getTeamSetsLost(),
+                        lastTies(t)))
                 .orElse(null);
 
         return new FitetRankingResponseDTO(

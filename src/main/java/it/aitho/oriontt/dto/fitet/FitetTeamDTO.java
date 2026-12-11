@@ -1,5 +1,7 @@
 package it.aitho.oriontt.dto.fitet;
 
+import java.util.List;
+
 // Squadra attuale dell'atleta, come la vede il frontend (blocchi "Appartenenza" e "La tua squadra")
 // played / won / lost = partite singole dell'ATLETA · ties* e teamGames* = numeri della SQUADRA (classifica del girone)
 public class FitetTeamDTO {
@@ -24,8 +26,9 @@ public class FitetTeamDTO {
     private Integer teamGamesLost;
     private Integer teamSetsWon;
     private Integer teamSetsLost;
+    private List<FitetTieDTO> lastTies;   // ultimi incontri GIOCATI, dal più vecchio al più recente (max 5)
 
-    public FitetTeamDTO(String season, String championship, String teamName, Integer groupCode, Integer seasonCode, Integer position, Integer played, Integer won, Integer lost, Integer standingPosition, Integer standingTeams, Integer standingPoints, Integer tiesPlayed, Integer tiesWon, Integer tiesDrawn, Integer tiesLost, Integer teamGamesWon, Integer teamGamesLost, Integer teamSetsWon, Integer teamSetsLost) {
+    public FitetTeamDTO(String season, String championship, String teamName, Integer groupCode, Integer seasonCode, Integer position, Integer played, Integer won, Integer lost, Integer standingPosition, Integer standingTeams, Integer standingPoints, Integer tiesPlayed, Integer tiesWon, Integer tiesDrawn, Integer tiesLost, Integer teamGamesWon, Integer teamGamesLost, Integer teamSetsWon, Integer teamSetsLost, List<FitetTieDTO> lastTies) {
         this.season = season;
         this.championship = championship;
         this.teamName = teamName;
@@ -46,6 +49,7 @@ public class FitetTeamDTO {
         this.teamGamesLost = teamGamesLost;
         this.teamSetsWon = teamSetsWon;
         this.teamSetsLost = teamSetsLost;
+        this.lastTies = lastTies;
     }
 
     public String getSeason() {
@@ -126,5 +130,9 @@ public class FitetTeamDTO {
 
     public Integer getTeamSetsLost() {
         return teamSetsLost;
+    }
+
+    public List<FitetTieDTO> getLastTies() {
+        return lastTies;
     }
 }
