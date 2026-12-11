@@ -39,7 +39,7 @@ public class FitetService {
     private static final String PORTAL_URL = "https://portale.fitet.org/risultati/archivio/";  // portale risultati: classifiche dei gironi (HTTPS)
     private static final DateTimeFormatter FITET_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy"); // formato date FITeT: 29/11/2026
     private static final Pattern ATHLETE_ID = Pattern.compile("ATLETA=(\\d+)");                // "ATLETA=" seguito da sole cifre
-    private static final int REFRESH_COOLDOWN_DAYS = 15; // un aggiornamento FITeT ogni 15 giorni per giocatore
+    private static final int REFRESH_COOLDOWN_DAYS = 9; // un aggiornamento FITeT ogni 9 giorni per account
 
     private final AccountRepository accountRepository;
     private final FitetRankingRepository fitetRankingRepository;
