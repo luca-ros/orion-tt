@@ -31,6 +31,16 @@ public class FitetRanking {
     @Column(name = "ranking_date")
     private LocalDate rankingDate;
 
+    // rilevazione PRECEDENTE (2ª riga dello storico FITeT): serve per le variazioni di punti e posizione
+    @Column(name = "previous_points")
+    private Integer previousPoints;
+
+    @Column(name = "previous_position")
+    private Integer previousPosition;
+
+    @Column(name = "previous_ranking_date")
+    private LocalDate previousRankingDate;
+
     public FitetRanking(){}
 
     public Long getId() {
@@ -83,5 +93,29 @@ public class FitetRanking {
 
     public void setRankingDate(LocalDate rankingDate) {
         this.rankingDate = rankingDate;
+    }
+
+    public Integer getPreviousPoints() {
+        return previousPoints;
+    }
+
+    public void setPreviousPoints(Integer previousPoints) {
+        this.previousPoints = previousPoints;
+    }
+
+    public Integer getPreviousPosition() {
+        return previousPosition;
+    }
+
+    public void setPreviousPosition(Integer previousPosition) {
+        this.previousPosition = previousPosition;
+    }
+
+    public LocalDate getPreviousRankingDate() {
+        return previousRankingDate;
+    }
+
+    public void setPreviousRankingDate(LocalDate previousRankingDate) {
+        this.previousRankingDate = previousRankingDate;
     }
 }

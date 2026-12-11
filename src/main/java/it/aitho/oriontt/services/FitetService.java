@@ -1,10 +1,13 @@
 package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.fitet.FitetRankingResponseDTO;
+import it.aitho.oriontt.dto.fitet.FitetTeamDTO;
 import it.aitho.oriontt.entities.Account;
 import it.aitho.oriontt.entities.FitetRanking;
+import it.aitho.oriontt.entities.FitetTeam;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.FitetRankingRepository;
+import it.aitho.oriontt.repositories.FitetTeamRepository;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -18,6 +21,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,11 +37,14 @@ public class FitetService {
 
     private final AccountRepository accountRepository;
     private final FitetRankingRepository fitetRankingRepository;
+    private final FitetTeamRepository fitetTeamRepository;
 
     // ===== COSTRUTTORE: Spring inietta i Repository =====
-    public FitetService(AccountRepository accountRepository, FitetRankingRepository fitetRankingRepository) {
+    public FitetService(AccountRepository accountRepository, FitetRankingRepository fitetRankingRepository,
+                        FitetTeamRepository fitetTeamRepository) {
         this.accountRepository = accountRepository;
         this.fitetRankingRepository = fitetRankingRepository;
+        this.fitetTeamRepository = fitetTeamRepository;
     }
 
     // POST /api/fitet/me/refresh → va alla FITeT, legge la classifica e la salva nel DB
@@ -53,6 +60,7 @@ public class FitetService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No FITeT card registered");
         }
 
+        // 2b. 429 se l'ultimo aggiornamento è di meno di 15 giorni fa → nessuna chiamata alla FITeT
         if (account.getFitetAthleteId() != null) {
             Optional<FitetRanking> existing = fitetRankingRepository.findByAthleteId(account.getFitetAthleteId());
             if (existing.isPresent()) {
@@ -75,31 +83,41 @@ public class FitetService {
                 pause(2000); // pausa tra le due chiamate, per non "martellare" la FITeT
             }
 
-            // 4. Chiamata 2: pagina dettaglio → storico classifica (#fragment-4)
+            // 4. Chiamata 2: pagina dettaglio. Da QUESTA sola pagina leggiamo classifica + precedente + squadra
             Document detail = fetch(Jsoup.connect(BASE_URL + "scheda_dettaglio_atleta.php?ATLETA=" + athleteId)
                     .method(Connection.Method.GET));
 
-            // salta l'intestazione e prende la PRIMA riga = rilevazione più recente
-            Element latestRow = detail.select("#fragment-4 tr").stream()
-                    .skip(1)
-                    .findFirst()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No FITeT ranking found"));
-            Elements td = latestRow.select("td"); // celle: data | posizione | punti | categoria
+            // 5. Storico classifica (#fragment-4): salta l'intestazione; 1ª riga = attuale, 2ª riga = precedente
+            List<Element> rankingRows = detail.select("#fragment-4 tr").stream().skip(1).toList();
+            if (rankingRows.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No FITeT ranking found");
+            }
+            Elements td = rankingRows.get(0).select("td");                                     // data | posizione | punti | categoria
+            Elements prev = rankingRows.size() > 1 ? rankingRows.get(1).select("td") : null;   // null = nessuna precedente
 
-            // 5. Aggiorna la riga esistente, oppure ne crea una nuova
             FitetRanking ranking = fitetRankingRepository.findByAthleteId(athleteId)
-                    .orElse(new FitetRanking());
+                    .orElse(new FitetRanking());                                               // aggiorna o crea
 
             ranking.setAthleteId(athleteId);
             ranking.setRankingDate(LocalDate.parse(td.get(0).text(), FITET_DATE)); // "29/11/2026" → LocalDate
             ranking.setPosition(toInt(td.get(1).text()));                          // può essere vuota → null
             ranking.setPoints(toInt(td.get(2).text()));
             ranking.setCategory(td.get(3).text());
+            ranking.setPreviousRankingDate(prev != null ? LocalDate.parse(prev.get(0).text(), FITET_DATE) : null);
+            ranking.setPreviousPosition(prev != null ? toInt(prev.get(1).text()) : null);
+            ranking.setPreviousPoints(prev != null ? toInt(prev.get(2).text()) : null);
             ranking.setLastUpdate(LocalDateTime.now());                            // quando l'abbiamo letta NOI
 
             FitetRanking saved = fitetRankingRepository.save(ranking);
 
-            // 6. Restituisce il DTO
+            // 6. Squadra attuale (#fragment-3, "Campionati a squadre"): 1ª riga dopo l'intestazione = stagione più recente
+            //    nessuna riga = l'atleta non gioca campionati a squadre → niente da salvare
+            Optional<Element> teamRow = detail.select("#fragment-3 tr").stream().skip(1).findFirst();
+            if (teamRow.isPresent()) {
+                saveTeam(athleteId, teamRow.get().select("td"));
+            }
+
+            // 7. Restituisce il DTO (classifica + squadra)
             return toDTO(saved);
 
         } catch (IOException e) {
@@ -154,15 +172,53 @@ public class FitetService {
         return matcher.group(1); // group(1) = quello che sta tra le parentesi della regex → "833999"
     }
 
-    // Entity → DTO (l'id interno non viene esposto)
+    // Salva (o aggiorna) la squadra attuale dalla riga di "Campionati a squadre"
+    // celle: stagione | campionato (link col girone) | tipo | squadra | posiz. | ID | V | S | %
+    private void saveTeam(String athleteId, Elements td) {
+        FitetTeam team = fitetTeamRepository.findByAthleteId(athleteId).orElse(new FitetTeam());
+
+        // link del campionato, es. ...Campionati.asp?CAMP=2016&ANNATA=41 → codici del girone e della stagione
+        String championshipHref = td.get(1).select("a").attr("href");
+
+        team.setAthleteId(athleteId);
+        team.setSeason(td.get(0).text());
+        team.setChampionship(td.get(1).text());          // text() di Jsoup toglie già a capo e spazi doppi
+        team.setGroupCode(urlParam(championshipHref, "CAMP"));
+        team.setSeasonCode(urlParam(championshipHref, "ANNATA"));
+        team.setTeamName(td.get(3).text());
+        team.setPosition(toInt(td.get(4).text()));
+        team.setPlayed(toInt(td.get(5).text()));
+        team.setWon(toInt(td.get(6).text()));
+        team.setLost(toInt(td.get(7).text()));
+        team.setLastUpdate(LocalDateTime.now());
+
+        fitetTeamRepository.save(team);
+    }
+
+    // numero di un parametro nell'URL, es. urlParam("...?CAMP=2016&ANNATA=41", "CAMP") → 2016 (null se manca)
+    private Integer urlParam(String url, String key) {
+        Matcher matcher = Pattern.compile(key + "=(\\d+)").matcher(url);
+        return matcher.find() ? Integer.valueOf(matcher.group(1)) : null;
+    }
+
+    // Entity → DTO (l'id interno non viene esposto); la squadra si aggiunge se c'è
     private FitetRankingResponseDTO toDTO(FitetRanking ranking) {
+        FitetTeamDTO team = fitetTeamRepository.findByAthleteId(ranking.getAthleteId())
+                .map(t -> new FitetTeamDTO(t.getSeason(), t.getChampionship(), t.getTeamName(), t.getGroupCode(),
+                        t.getSeasonCode(), t.getPosition(), t.getPlayed(), t.getWon(), t.getLost()))
+                .orElse(null);
+
         return new FitetRankingResponseDTO(
                 ranking.getAthleteId(),
                 ranking.getPoints(),
                 ranking.getPosition(),
                 ranking.getCategory(),
                 ranking.getLastUpdate(),
-                ranking.getRankingDate());
+                ranking.getRankingDate(),
+                ranking.getPreviousPoints(),
+                ranking.getPreviousPosition(),
+                ranking.getPreviousRankingDate(),
+                team);
     }
 
     // esegue la chiamata forzando la codifica windows-1252 (altrimenti gli accenti escono rotti)
