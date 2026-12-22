@@ -1,0 +1,17 @@
+package it.aitho.oriontt.repositories;
+
+import it.aitho.oriontt.entities.ClubMembership;
+import it.aitho.oriontt.entities.MembershipStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface ClubMembershipRepository extends JpaRepository<ClubMembership, Long> {
+
+    // il club di un account (Optional: può non averne nessuno)
+    Optional<ClubMembership> findByAccountId(Long accountId);
+
+    // i membri (APPROVED) o le richieste in attesa (PENDING) di UN club
+    List<ClubMembership> findByClubIdAndStatus(Long clubId, MembershipStatus status);
+}
