@@ -1,6 +1,7 @@
 package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.ClubDTO;
+import it.aitho.oriontt.dto.ClubMemberDTO;
 import it.aitho.oriontt.dto.ClubMembershipDTO;
 import it.aitho.oriontt.dto.CreateClubRequestDTO;
 import it.aitho.oriontt.entities.*;
@@ -85,6 +86,25 @@ public class ClubService {
         membership.setStatus(MembershipStatus.APPROVED);   // cambia solo lo status, il ruolo resta MEMBER
         clubMembershipRepository.save(membership);         // ha già un id → UPDATE
         return toMembershipDTO(membership);
+    }
+
+    // richieste o membri del club di chi chiama: solo per l'admin
+    public List<ClubMemberDTO> getMyClubMemberships(Long accountId, MembershipStatus status) {
+
+        // 1. il club si ricava dall'account loggato, mai da un valore mandato dal frontend
+        ClubMembership mine = clubMembershipRepository.findByAccountId(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the club admin can do this"));
+        Long clubId = mine.getClub().getId();
+        checkClubAdmin(accountId, clubId);   // 403 se non è admin
+
+        // 2. solo le righe di QUEL club
+        List<ClubMemberDTO> result = new ArrayList<>();
+        for (ClubMembership m : clubMembershipRepository.findByClubIdAndStatus(clubId, status)) {
+            Account a = m.getAccount();
+            result.add(new ClubMemberDTO(m.getId(), a.getFirstName(), a.getLastName(), a.getEmail(),
+                    m.getRole(), m.getStatus(), m.getCreatedAt()));
+        }
+        return result;
     }
 
     // ===== metodi di supporto =====

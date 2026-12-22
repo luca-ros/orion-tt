@@ -1,8 +1,10 @@
 package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.ClubDTO;
+import it.aitho.oriontt.dto.ClubMemberDTO;
 import it.aitho.oriontt.dto.ClubMembershipDTO;
 import it.aitho.oriontt.dto.CreateClubRequestDTO;
+import it.aitho.oriontt.entities.MembershipStatus;
 import it.aitho.oriontt.services.ClubService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -53,5 +55,14 @@ public class ClubController {
                                                @AuthenticationPrincipal Jwt jwt) {
         Long accountId = Long.valueOf(jwt.getSubject());   // CHI sta approvando: dal token
         return clubService.approveMembership(id, accountId);
+    }
+
+    // GET /api/clubs/me/memberships?status=PENDING → richieste in attesa del MIO club
+// con status=APPROVED restituisce i membri
+    @GetMapping("/me/memberships")
+    public List<ClubMemberDTO> getMyClubMemberships(@RequestParam MembershipStatus status,
+                                                    @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        return clubService.getMyClubMemberships(accountId, status);
     }
 }
