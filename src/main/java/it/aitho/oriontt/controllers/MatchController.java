@@ -3,6 +3,7 @@ package it.aitho.oriontt.controllers;
 import it.aitho.oriontt.dto.*;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.services.MatchService;
+import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -46,7 +47,7 @@ public class MatchController {
 
     // POST /api/matches → crea una partita SCHEDULED, restituisce il suo id
     @PostMapping
-    public Long createMatch(@RequestBody CreateMatchRequestDTO request) {
+    public Long createMatch(@Valid @RequestBody CreateMatchRequestDTO request) {
         return matchService.createMatch(request);   // invariato: restituisce solo l'id
     }
 
@@ -76,7 +77,7 @@ public class MatchController {
         return MatchDTO.from(matchService.confirmMatch(id, accountId));
     }
 
-    // PATCH /api/matches/6/reject → il giocatore loggato rifiuta il risultato → CANCELLED
+    // PATCH /api/matches/6/reject → il giocatore loggato rifiuta il risultato → DISPUTED (contestata)
     @PatchMapping("/{id}/reject")
     public MatchDTO rejectMatch(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         Long accountId = Long.valueOf(jwt.getSubject());

@@ -239,8 +239,8 @@ public class MatchService {
     }
 
     // RIFIUTO RISULTATO: PATCH /api/matches/{id}/reject
-    // basta che UNO dei due giocatori rifiuti → CANCELLED, senza vincitore
-    // la partita resta nel DB (non si cancella la riga)
+    // basta che UNO dei due giocatori rifiuti → DISPUTED: decide l'arbitro terzo o l'admin (resolveMatch)
+    // il vincitore calcolato dai set resta salvato fino alla decisione
     @Transactional
     public Match rejectMatch(Long id, Long accountId) {
 

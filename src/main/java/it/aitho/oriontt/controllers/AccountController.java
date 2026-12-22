@@ -6,6 +6,7 @@ import it.aitho.oriontt.dto.RegisterRequestDTO;
 import it.aitho.oriontt.dto.UpdateStatusRequestDTO;
 import it.aitho.oriontt.entities.AccountStatus;
 import it.aitho.oriontt.services.AccountService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -26,7 +27,7 @@ public class AccountController {
     // POST /api/accounts → iscrizione di un nuovo giocatore (account PENDING)
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)   // 201 invece di 200: è stata creata una risorsa nuova
-    public AccountDTO register(@RequestBody RegisterRequestDTO request) {   // @RequestBody: legge il JSON dal Body e riempie il DTO
+    public AccountDTO register(@Valid @RequestBody RegisterRequestDTO request) {   // @RequestBody: JSON → DTO · @Valid: controlla i campi
         return accountService.register(request);   // il Controller non decide nulla: passa tutto al Service
     }
 

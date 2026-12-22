@@ -47,7 +47,7 @@ public class Account {
     @Column(name = "fitet_athlete_id", unique = true)
     private String fitetAthleteId;
 
-    // ultimo aggiornamento FITeT chiesto da questo account: il limite dei 15 giorni vale per l'ACCOUNT,
+    // ultimo aggiornamento FITeT chiesto da questo account: il limite dei 9 giorni vale per l'ACCOUNT,
     // così cambiare tessera (che azzera fitetAthleteId) non permette di aggirarlo
     @Column(name = "fitet_last_refresh")
     private java.time.LocalDateTime fitetLastRefresh;

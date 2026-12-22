@@ -25,7 +25,9 @@ public class Match {
     @JoinColumn(name = "player_2_id")
     private Player player2;
 
+    // @OrderBy: set sempre in ordine 1, 2, 3... (la correzione dell'admin si basa sulla posizione nella lista)
     @OneToMany(mappedBy = "match")
+    @OrderBy("setNumber ASC")
     private List<MatchSet> matchSets = new ArrayList<>();
 
     // vincitore: si salva quando si chiude l'ultimo set (stato PENDING_CONFIRMATION)

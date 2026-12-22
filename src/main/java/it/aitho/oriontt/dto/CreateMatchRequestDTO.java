@@ -1,11 +1,18 @@
 package it.aitho.oriontt.dto;
 
+import jakarta.validation.constraints.NotNull;
+
 import java.util.Date;
 
 public class CreateMatchRequestDTO {
 
+    // senza uno dei due giocatori → 400 (lo controlla @Valid nel Controller)
+    @NotNull
     private Long player1Id;
+
+    @NotNull
     private Long player2Id;
+
     private Date plannedDate;
 
 
