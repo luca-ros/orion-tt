@@ -107,6 +107,39 @@ public class ClubService {
         return result;
     }
 
+    // DELETE /api/clubs/memberships/{id} → l'admin rifiuta una richiesta in attesa
+    public void rejectMembership(Long membershipId, Long accountId) {
+
+        // 404 se la richiesta non esiste
+        ClubMembership membership = clubMembershipRepository.findById(membershipId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership not found"));
+
+        // 403 se chi chiama non è l'admin di quel club
+        checkClubAdmin(accountId, membership.getClub().getId());
+
+        // 409 se è già un membro approvato: non si toglie da qui
+        if (membership.getStatus() != MembershipStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Membership already approved");
+        }
+
+        clubMembershipRepository.delete(membership);   // cancella la riga
+    }
+
+    // DELETE /api/clubs/me/membership → il giocatore esce, o annulla la sua richiesta
+    public void leaveClub(Long accountId) {
+
+        // 404 se non ha nessun club
+        ClubMembership mine = clubMembershipRepository.findByAccountId(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account has no club"));
+
+        // 409: per ora l'admin non può uscire
+        if (mine.getRole() == ClubRole.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The club admin cannot leave the club");
+        }
+
+        clubMembershipRepository.delete(mine);
+    }
+
     // ===== metodi di supporto =====
 
     // restituisce l'account solo se esiste (404) e non ha già un club o una richiesta (409)

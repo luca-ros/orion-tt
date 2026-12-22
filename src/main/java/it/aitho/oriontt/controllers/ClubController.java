@@ -58,11 +58,28 @@ public class ClubController {
     }
 
     // GET /api/clubs/me/memberships?status=PENDING → richieste in attesa del MIO club
-// con status=APPROVED restituisce i membri
+    // con status=APPROVED restituisce i membri
     @GetMapping("/me/memberships")
     public List<ClubMemberDTO> getMyClubMemberships(@RequestParam MembershipStatus status,
                                                     @AuthenticationPrincipal Jwt jwt) {
         Long accountId = Long.valueOf(jwt.getSubject());
         return clubService.getMyClubMemberships(accountId, status);
+    }
+
+    // DELETE /api/clubs/memberships/15 → l'admin del club rifiuta la richiesta 15
+    @DeleteMapping("/memberships/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)   // 204: fatto, nessun Body nella risposta
+    public void rejectMembership(@PathVariable Long id,
+                                 @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        clubService.rejectMembership(id, accountId);
+    }
+
+    // DELETE /api/clubs/me/membership → esco dal mio club, o annullo la mia richiesta
+    @DeleteMapping("/me/membership")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leaveClub(@AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        clubService.leaveClub(accountId);
     }
 }
