@@ -37,6 +37,7 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 // STATELESS: il server non ricorda nessuno, ogni richiesta porta il suo token
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // le regole si leggono dall'alto: vale la prima che corrisponde
                 .authorizeHttpRequests(auth -> auth
                         // richieste "preflight" del browser (CORS): sempre permesse
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -47,6 +48,9 @@ public class SecurityConfig {
                         // solo ADMIN: lista account e approvazione
                         .requestMatchers(HttpMethod.GET, "/api/accounts").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/accounts/*/status").hasRole("ADMIN")
+                        // solo ADMIN: cambio email di un giocatore
+                        // (senza questa riga chiunque sia loggato cambia l'email degli altri)
+                        .requestMatchers(HttpMethod.PATCH, "/api/players/*").hasRole("ADMIN")
                         // tutto il resto: basta essere loggati
                         .anyRequest().authenticated()
                 )
