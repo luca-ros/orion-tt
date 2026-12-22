@@ -1,6 +1,7 @@
 package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.ClubDTO;
+import it.aitho.oriontt.dto.ClubMembershipDTO;
 import it.aitho.oriontt.dto.CreateClubRequestDTO;
 import it.aitho.oriontt.services.ClubService;
 import jakarta.validation.Valid;
@@ -35,5 +36,14 @@ public class ClubController {
                               @Valid @RequestBody CreateClubRequestDTO request) {
         Long accountId = Long.valueOf(jwt.getSubject());   // CHI: dal token, mai dal body
         return clubService.createClub(accountId, request);
+    }
+
+    // POST /api/clubs/1/memberships → chiedo di entrare nel club 1
+    @PostMapping("/{id}/memberships")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClubMembershipDTO requestMembership(@PathVariable  Long id,
+                                               @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());   // CHI: dal token
+        return clubService.requestMembership(id, accountId);
     }
 }
