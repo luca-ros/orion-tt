@@ -1,9 +1,6 @@
 package it.aitho.oriontt.controllers;
 
-import it.aitho.oriontt.dto.ClubDTO;
-import it.aitho.oriontt.dto.ClubMemberDTO;
-import it.aitho.oriontt.dto.ClubMembershipDTO;
-import it.aitho.oriontt.dto.CreateClubRequestDTO;
+import it.aitho.oriontt.dto.*;
 import it.aitho.oriontt.entities.MembershipStatus;
 import it.aitho.oriontt.services.ClubService;
 import jakarta.validation.Valid;
@@ -81,5 +78,14 @@ public class ClubController {
     public void leaveClub(@AuthenticationPrincipal Jwt jwt) {
         Long accountId = Long.valueOf(jwt.getSubject());
         clubService.leaveClub(accountId);
+    }
+
+    // PATCH /api/clubs/memberships/20/role → l'admin cambia il ruolo di un membro
+    @PatchMapping("/memberships/{id}/role")
+    public ClubMembershipDTO updateRole(@PathVariable Long id,
+                                        @Valid @RequestBody UpdateClubRoleRequestDTO request,
+                                        @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        return clubService.updateRole(id, request.getRole(), accountId);
     }
 }

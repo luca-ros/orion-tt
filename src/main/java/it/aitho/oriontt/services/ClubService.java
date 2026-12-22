@@ -132,12 +132,35 @@ public class ClubService {
         ClubMembership mine = clubMembershipRepository.findByAccountId(accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account has no club"));
 
-        // 409: per ora l'admin non può uscire
+        // un admin può uscire solo se ne resta almeno un altro
         if (mine.getRole() == ClubRole.ADMIN) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The club admin cannot leave the club");
+            checkNotLastAdmin(mine.getClub().getId());
         }
 
         clubMembershipRepository.delete(mine);
+    }
+
+    // nomina un admin, oppure lo riporta a semplice membro
+    public ClubMembershipDTO updateRole(Long membershipId, ClubRole newRole, Long accountId) {
+
+        ClubMembership membership = clubMembershipRepository.findById(membershipId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership not found"));
+        Long clubId = membership.getClub().getId();
+        checkClubAdmin(accountId, clubId);   // 403 se non è admin di quel club
+
+        // chi è in attesa non è ancora nel club
+        if (membership.getStatus() != MembershipStatus.APPROVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Membership not approved yet");
+        }
+
+        // togliere il ruolo a un admin: solo se ne resta almeno un altro
+        if (membership.getRole() == ClubRole.ADMIN && newRole == ClubRole.MEMBER) {
+            checkNotLastAdmin(clubId);
+        }
+
+        membership.setRole(newRole);
+        clubMembershipRepository.save(membership);
+        return toMembershipDTO(membership);
     }
 
     // ===== metodi di supporto =====
@@ -173,6 +196,13 @@ public class ClubService {
         membership.setStatus(status);
         membership.setCreatedAt(LocalDateTime.now());
         return clubMembershipRepository.save(membership);
+    }
+
+    // 409 se il club ha un solo admin
+    private void checkNotLastAdmin(Long clubId) {
+        if (clubMembershipRepository.countByClubIdAndRole(clubId, ClubRole.ADMIN) <= 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The club must have at least one admin");
+        }
     }
 
     // Entity → DTO
