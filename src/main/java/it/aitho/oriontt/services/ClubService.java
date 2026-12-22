@@ -67,6 +67,26 @@ public class ClubService {
         return toMembershipDTO(membership);
     }
 
+    // approva una richiesta: può farlo solo l'admin di QUEL club
+    public ClubMembershipDTO approveMembership(Long membershipId, Long accountId) {
+
+        // 1. 404 se la richiesta non esiste
+        ClubMembership membership = clubMembershipRepository.findById(membershipId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership not found"));
+
+        // 2. chi approva deve essere admin dello stesso club della richiesta
+        checkClubAdmin(accountId, membership.getClub().getId());
+
+        // 3. si approva solo una richiesta in attesa
+        if (membership.getStatus() != MembershipStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Membership already approved");
+        }
+
+        membership.setStatus(MembershipStatus.APPROVED);   // cambia solo lo status, il ruolo resta MEMBER
+        clubMembershipRepository.save(membership);         // ha già un id → UPDATE
+        return toMembershipDTO(membership);
+    }
+
     // ===== metodi di supporto =====
 
     // restituisce l'account solo se esiste (404) e non ha già un club o una richiesta (409)
@@ -77,6 +97,18 @@ public class ClubService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already has a club or a pending request");
         }
         return account;
+    }
+
+    // passa solo se l'account è admin approvato del club indicato
+    private void checkClubAdmin(Long accountId, Long clubId) {
+        ClubMembership mine = clubMembershipRepository.findByAccountId(accountId).orElse(null);
+        boolean isAdmin = mine != null
+                && mine.getRole() == ClubRole.ADMIN
+                && mine.getStatus() == MembershipStatus.APPROVED
+                && mine.getClub().getId().equals(clubId);   // Long: si confronta con equals, non con ==
+        if (!isAdmin) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the club admin can do this");
+        }
     }
 
     // crea e salva l'appartenenza: ruolo e stato li decide chi chiama il metodo

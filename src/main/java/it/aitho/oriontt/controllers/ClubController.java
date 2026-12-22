@@ -46,4 +46,12 @@ public class ClubController {
         Long accountId = Long.valueOf(jwt.getSubject());   // CHI: dal token
         return clubService.requestMembership(id, accountId);
     }
+
+    // PATCH /api/clubs/memberships/15/approve → l'admin del club approva la richiesta 15
+    @PatchMapping("/memberships/{id}/approve")
+    public ClubMembershipDTO approveMembership(@PathVariable Long id,
+                                               @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());   // CHI sta approvando: dal token
+        return clubService.approveMembership(id, accountId);
+    }
 }
