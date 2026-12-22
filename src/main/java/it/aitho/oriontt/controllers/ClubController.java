@@ -1,10 +1,13 @@
 package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.ClubDTO;
+import it.aitho.oriontt.dto.CreateClubRequestDTO;
 import it.aitho.oriontt.services.ClubService;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -23,5 +26,14 @@ public class ClubController {
     @GetMapping
     public List<ClubDTO> getClubs() {
         return clubService.getClubs();   // nessuna logica qui: passa tutto al Service
+    }
+
+    // POST /api/clubs → crea un club, chi lo crea ne diventa admin
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)   // 201: è stata creata una risorsa nuova
+    public ClubDTO createClub(@AuthenticationPrincipal Jwt jwt,
+                              @Valid @RequestBody CreateClubRequestDTO request) {
+        Long accountId = Long.valueOf(jwt.getSubject());   // CHI: dal token, mai dal body
+        return clubService.createClub(accountId, request);
     }
 }
