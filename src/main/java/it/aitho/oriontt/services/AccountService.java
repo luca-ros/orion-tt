@@ -58,6 +58,7 @@ public class AccountService {
         account.setEmail(email);
         account.setStatus(AccountStatus.PENDING);
         account.setRole(AccountRole.PLAYER);
+        account.setCreatedAt(LocalDateTime.now());
         // tessera facoltativa: pulita e validata come in updateMyFitetCard; 409 se è già di un altro account
         String card = cleanFitetCard(request.getFitetCardNumber());
         if (card != null && accountRepository.existsByFitetCardNumber(card)) {
