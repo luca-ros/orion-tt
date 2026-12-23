@@ -26,13 +26,15 @@ public class MatchService {
     private final MatchSetRepository matchSetRepository;
     private final PlayerService playerService;
     private final MatchCorrectionRepository matchCorrectionRepository;
+    private final NotificationService notificationService;
 
     // Costruttore: Spring passa qui i Repository e il PlayerService (constructor injection)
-    public MatchService(MatchRepository matchRepository, MatchSetRepository matchSetRepository, PlayerService playerService, MatchCorrectionRepository matchCorrectionRepository) {
+    public MatchService(MatchRepository matchRepository, MatchSetRepository matchSetRepository, PlayerService playerService, MatchCorrectionRepository matchCorrectionRepository, NotificationService notificationService) {
         this.matchRepository = matchRepository;
         this.matchSetRepository = matchSetRepository;
         this.playerService = playerService;
         this.matchCorrectionRepository = matchCorrectionRepository;
+        this.notificationService = notificationService;
     }
 
     // Restituisce tutte le partite della tabella matches
@@ -178,6 +180,14 @@ public class MatchService {
                 match.setPlayer1Confirmed(true);
             } else if (scorer.getId().equals(match.getPlayer2().getId())) {
                 match.setPlayer2Confirmed(true);
+            }
+            // avviso solo chi deve ancora confermare:
+            // ha chiuso un giocatore → 1 notifica, ha chiuso un arbitro → 2
+            if (!match.isPlayer1Confirmed()) {
+                notificationService.notifyMatchToConfirm(match.getPlayer1(), match);
+            }
+            if (!match.isPlayer2Confirmed()) {
+                notificationService.notifyMatchToConfirm(match.getPlayer2(), match);
             }
         } else {
             // nessuno a 3 → INSERT del set successivo vuoto (es. dopo il set 2 crea il set 3, 0-0)
@@ -408,7 +418,7 @@ public class MatchService {
     }
 
     // private: sostituisce i punteggi dei set con quelli corretti (la posizione nella lista = numero del set)
-// regole: ogni set valido, alla fine UNO solo arriva a 3, e nessun set dopo che la partita è decisa
+    // regole: ogni set valido, alla fine UNO solo arriva a 3, e nessun set dopo che la partita è decisa
     private void replaceSets(Match match, List<UpdateSetRequestDTO> newSets) {
         if (newSets == null || newSets.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sets are required");

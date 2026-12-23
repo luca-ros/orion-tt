@@ -35,6 +35,9 @@ class MatchServiceTest {
     // PlayerService finto: MatchService lo usa per sapere CHI sta segnando (account → player)
     @Mock
     private PlayerService playerService;
+    // NotificationService finto: nei test non si salvano notifiche vere
+    @Mock
+    private NotificationService notificationService;
 
     // Il Service vero, a cui Mockito passa i mock qui sopra (constructor injection)
     @InjectMocks

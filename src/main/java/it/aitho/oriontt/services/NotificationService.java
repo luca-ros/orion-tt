@@ -1,7 +1,7 @@
 package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.NotificationDTO;
-import it.aitho.oriontt.entities.Notification;
+import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.NotificationRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,6 +43,32 @@ public class NotificationService {
             notificationRepository.save(notification);   // ha già un id → UPDATE
         }
         return toDTO(notification);
+    }
+
+    // avvisa UN giocatore che deve confermare il risultato
+    public void notifyMatchToConfirm(Player recipient, Match match) {
+
+        // l'avversario è l'altro giocatore della partita
+        boolean isPlayer1 = recipient.getId().equals(match.getPlayer1().getId());
+        Player opponentPlayer = isPlayer1 ? match.getPlayer2() : match.getPlayer1();
+        Account opponent = opponentPlayer.getAccount();   // nome e cognome stanno in Account
+
+        String message = "Conferma il risultato della partita con "
+                + opponent.getFirstName() + " " + opponent.getLastName();
+
+        create(recipient.getAccount(), NotificationType.MATCH_TO_CONFIRM, message, match.getId());
+    }
+
+    // private: crea e salva una notifica, lo riuseremo per tutti gli eventi
+    private void create(Account account, NotificationType type, String message, Long referenceId) {
+        Notification notification = new Notification();
+        notification.setAccount(account);
+        notification.setType(type);
+        notification.setMessage(message);
+        notification.setReferenceId(referenceId);
+        notification.setCreatedAt(LocalDateTime.now());
+        // readAt resta null = non letta
+        notificationRepository.save(notification);   // INSERT
     }
 
     // Entity → DTO: stesso ordine dei parametri del costruttore
