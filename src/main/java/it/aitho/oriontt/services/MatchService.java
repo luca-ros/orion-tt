@@ -434,6 +434,9 @@ public class MatchService {
         matchCorrectionRepository.save(new MatchCorrection(
                 match, accountId, request.getType(), request.getReason(), oldValue, describe(match)));
 
+        // notifiche: corretta = decisa, si spegne per tutti gli admin
+        notificationService.completeForAll(NotificationType.MATCH_DISPUTED, id);
+
         return matchRepository.save(match);
     }
 
