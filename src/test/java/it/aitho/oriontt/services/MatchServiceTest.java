@@ -468,4 +468,31 @@ class MatchServiceTest {
         assertNotNull(result.getWinner());
     }
 
+    // Caso: chi ha già confermato prova a rifiutare → 409, e nessuno viene avvisato
+    @Test
+    void rejectMatch_whenAlreadyConfirmed_throwsConflict() {
+        // Arrange: player1 ha chiuso la partita, quindi ha già confermato
+        Player player1 = getPlayerMock(1L);
+        Player player2 = getPlayerMock(2L);
+
+        Match match = getMatchMock();
+        match.setStatus(MatchStatus.PENDING_CONFIRMATION);
+        match.setPlayer1(player1);
+        match.setPlayer2(player2);
+        match.setPlayer1Confirmed(true);
+
+        when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
+        // chi rifiuta è player1, quello che ha già confermato
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(player1);
+
+        // Act
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> matchService.rejectMatch(1L, ACCOUNT_ID));
+
+        // Assert: 409, la partita non cambia stato e la notifica non parte
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(MatchStatus.PENDING_CONFIRMATION, match.getStatus());
+        verify(notificationService, never()).notifyMatchDisputed(any());
+    }
+
 }

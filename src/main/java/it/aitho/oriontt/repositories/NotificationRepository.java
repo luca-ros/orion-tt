@@ -8,8 +8,8 @@ import java.util.Optional;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
-    // le ultime 30 notifiche di UN account, dalla più recente
-    // Top30 = LIMIT 30, così l'elenco non cresce all'infinito
+    // le ultime 10 notifiche di UN account, dalla più recente
+    // Top10 = LIMIT 10, così l'elenco non cresce all'infinito
     List<Notification> findTop10ByAccountIdOrderByCreatedAtDesc(Long accountId);
 
     // cerca per id E per proprietario: la notifica di un altro non viene trovata
