@@ -3,8 +3,11 @@ package it.aitho.oriontt.services;
 import it.aitho.oriontt.dto.NotificationDTO;
 import it.aitho.oriontt.entities.Notification;
 import it.aitho.oriontt.repositories.NotificationRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,6 +28,21 @@ public class NotificationService {
             result.add(toDTO(n));   // Entity → DTO
         }
         return result;
+    }
+
+    // segna come letta una notifica di chi chiama
+    public NotificationDTO markAsRead(Long id, Long accountId) {
+
+        // 404 se non esiste oppure se è di un altro account
+        Notification notification = notificationRepository.findByIdAndAccountId(id, accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found"));
+
+        // se è già letta non cambia nulla: resta la data della prima lettura
+        if (notification.getReadAt() == null) {
+            notification.setReadAt(LocalDateTime.now());
+            notificationRepository.save(notification);   // ha già un id → UPDATE
+        }
+        return toDTO(notification);
     }
 
     // Entity → DTO: stesso ordine dei parametri del costruttore

@@ -25,4 +25,12 @@ public class NotificationController {
         Long accountId = Long.valueOf(jwt.getSubject());   // CHI: dal token
         return notificationService.getMyNotifications(accountId);
     }
+
+    // PATCH /api/notifications/5/read → segno come letta la mia notifica 5
+    @PatchMapping("/{id}/read")
+    public NotificationDTO markAsRead(@PathVariable Long id,
+                                      @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+        return notificationService.markAsRead(id, accountId);
+    }
 }
