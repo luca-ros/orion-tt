@@ -20,23 +20,31 @@ public class NotificationService {
     private final AccountRepository accountRepository;
     private final ClubMembershipRepository clubMembershipRepository;
 
-    public NotificationService(NotificationRepository notificationRepository, AccountRepository accountRepository, ClubMembershipRepository clubMembershipRepository) {
+    public NotificationService(NotificationRepository notificationRepository,
+                               AccountRepository accountRepository,
+                               ClubMembershipRepository clubMembershipRepository) {
         this.notificationRepository = notificationRepository;
         this.accountRepository = accountRepository;
         this.clubMembershipRepository = clubMembershipRepository;
     }
 
-    // GET /api/notifications → ultime 10 dell'account, dalla più recente
+    // ===== lettura =====
+
+    // GET /api/notifications → prima quelle da fare (tutte), poi le ultime 10 già fatte
     // nessuna notifica = lista vuota [], non è un errore 404
     public List<NotificationDTO> getMyNotifications(Long accountId) {
         List<NotificationDTO> result = new ArrayList<>();
-        for (Notification n : notificationRepository.findTop10ByAccountIdOrderByCreatedAtDesc(accountId)) {
+        for (Notification n : notificationRepository.findByAccountIdAndReadAtIsNullOrderByCreatedAtDesc(accountId)) {
             result.add(toDTO(n));   // Entity → DTO
+        }
+        for (Notification n : notificationRepository.findTop10ByAccountIdAndReadAtIsNotNullOrderByReadAtDesc(accountId)) {
+            result.add(toDTO(n));
         }
         return result;
     }
 
-    // segna come letta una notifica di chi chiama
+    // PATCH /api/notifications/{id}/read → per le future notifiche solo informative
+    // quelle con un'azione si spengono da sole con completeForAll / completeForAccount
     public NotificationDTO markAsRead(Long id, Long accountId) {
 
         // 404 se non esiste oppure se è di un altro account
@@ -50,6 +58,8 @@ public class NotificationService {
         }
         return toDTO(notification);
     }
+
+    // ===== eventi: creano le notifiche =====
 
     // avvisa UN giocatore che deve confermare il risultato
     public void notifyMatchToConfirm(Player recipient, Match match) {
@@ -109,7 +119,29 @@ public class NotificationService {
         }
     }
 
-    // private: crea e salva una notifica, lo riuseremo per tutti gli eventi
+    // ===== azione fatta: spengono le notifiche =====
+
+    // la cosa è fatta: si spegne per TUTTI quelli che erano stati avvisati
+    public void completeForAll(NotificationType type, Long referenceId) {
+        complete(notificationRepository.findByTypeAndReferenceIdAndReadAtIsNull(type, referenceId));
+    }
+
+    // si spegne solo per UN account (es. ha confermato lui, l'avversario deve ancora farlo)
+    public void completeForAccount(Long accountId, NotificationType type, Long referenceId) {
+        complete(notificationRepository.findByAccountIdAndTypeAndReferenceIdAndReadAtIsNull(accountId, type, referenceId));
+    }
+
+    // ===== metodi di supporto =====
+
+    // read_at con la data = fatta
+    private void complete(List<Notification> notifications) {
+        for (Notification n : notifications) {
+            n.setReadAt(LocalDateTime.now());
+        }
+        notificationRepository.saveAll(notifications);   // UPDATE (lista vuota = non fa niente)
+    }
+
+    // crea e salva una notifica: la usano tutti gli eventi
     private void create(Account account, NotificationType type, String message, Long referenceId) {
         Notification notification = new Notification();
         notification.setAccount(account);
@@ -117,7 +149,7 @@ public class NotificationService {
         notification.setMessage(message);
         notification.setReferenceId(referenceId);
         notification.setCreatedAt(LocalDateTime.now());
-        // readAt resta null = non letta
+        // readAt resta null = ancora da fare
         notificationRepository.save(notification);   // INSERT
     }
 

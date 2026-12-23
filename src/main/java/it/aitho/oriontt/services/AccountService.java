@@ -2,10 +2,7 @@ package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.AccountDTO;
 import it.aitho.oriontt.dto.RegisterRequestDTO;
-import it.aitho.oriontt.entities.Account;
-import it.aitho.oriontt.entities.AccountRole;
-import it.aitho.oriontt.entities.AccountStatus;
-import it.aitho.oriontt.entities.Player;
+import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.PlayerRepository;
 import org.springframework.http.HttpStatus;
@@ -131,6 +128,9 @@ public class AccountService {
             accountRepository.save(account);
             emailService.sendRejectionEmail(account.getEmail(), account.getFirstName());
         }
+
+        // notifiche: approvata o rifiutata, si spegne per tutti gli admin
+        notificationService.completeForAll(NotificationType.ACCOUNT_REGISTERED, id);
 
         return toDTO(account);
     }

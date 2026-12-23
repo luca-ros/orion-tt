@@ -245,6 +245,10 @@ public class MatchService {
             match.setStatus(MatchStatus.FINISHED);
         }
 
+        // notifiche: si spegne solo la SUA, l'altro giocatore potrebbe dover ancora confermare
+        notificationService.completeForAccount(accountId, NotificationType.MATCH_TO_CONFIRM, id);
+
+
         return matchRepository.save(match);   // ha già un id → UPDATE
     }
 
@@ -291,6 +295,9 @@ public class MatchService {
                 || closedBy.getId().equals(match.getPlayer2().getId());
 
         match.setEscalatedToAdmin(refereeIsPlayer);
+
+        // notifiche: nessuno deve più confermare, ora qualcuno deve decidere
+        notificationService.completeForAll(NotificationType.MATCH_TO_CONFIRM, id);
         notificationService.notifyMatchDisputed(match);   // avvisa l'arbitro o gli admin
 
         return matchRepository.save(match);
@@ -346,8 +353,12 @@ public class MatchService {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin cannot escalate");
                 }
                 match.setEscalatedToAdmin(true);
+
+                // notifiche: PRIMA spengo quella dell'arbitro, POI avviso gli admin
+                // al contrario spegnerei anche quelle nuove
+                notificationService.completeForAll(NotificationType.MATCH_DISPUTED, id);
                 notificationService.notifyMatchDisputed(match);
-                return matchRepository.save(match);    // niente resolvedBy: non è una decisione finale
+                return matchRepository.save(match);
             }
             case null -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action is required");
         }
@@ -356,11 +367,14 @@ public class MatchService {
         match.setResolvedByAccountId(accountId);
         match.setResolvedAt(LocalDateTime.now());
 
+        // notifiche: decisione presa, si spegne per tutti
+        notificationService.completeForAll(NotificationType.MATCH_DISPUTED, id);
+
         return matchRepository.save(match);   // blocco 7: UPDATE matches
     }
 
     // CORREZIONE ADMIN: PATCH /api/matches/{id}/correction
-// la partita NON torna mai indietro di stato: resta FINISHED (o va in CANCELLED) e la modifica va nello storico
+    // la partita NON torna mai indietro di stato: resta FINISHED (o va in CANCELLED) e la modifica va nello storico
     @Transactional
     public Match correctMatch(Long id, Long accountId, CorrectionRequestDTO request, boolean isAdmin) {
 
@@ -437,7 +451,8 @@ public class MatchService {
             }
             UpdateSetRequestDTO s = newSets.get(i);
             validateSetScore(s.getPlayer1Points(), s.getPlayer2Points());   // 400 se non valido
-            if (s.getPlayer1Points() > s.getPlayer2Points()) won1++; else won2++;
+            if (s.getPlayer1Points() > s.getPlayer2Points()) won1++;
+            else won2++;
         }
         if (won1 != 3 && won2 != 3) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nobody won 3 sets");
@@ -491,7 +506,6 @@ public class MatchService {
     }
 
 
-
     // private: il vincitore indicato nel Body deve essere player1 o player2 → altrimenti 400
     private Player getWinnerFromRequest(Match match, Long winnerId) {
         if (winnerId == null) {
@@ -514,6 +528,8 @@ public class MatchService {
         for (Match match : toConfirm) {
             match.setStatus(MatchStatus.FINISHED);
             match.setCloseReason(CloseReason.NORMAL);
+            // notifiche: confermata in automatico, non c'è più niente da confermare
+            notificationService.completeForAll(NotificationType.MATCH_TO_CONFIRM, match.getId());
         }
 
         // B · l'arbitro non ha deciso in 12h → passa all'admin (resta DISPUTED)
@@ -521,6 +537,7 @@ public class MatchService {
                 MatchStatus.DISPUTED, now.minusHours(REFEREE_HOURS));
         for (Match match : toEscalate) {
             match.setEscalatedToAdmin(true);
+            notificationService.completeForAll(NotificationType.MATCH_DISPUTED, match.getId());
             notificationService.notifyMatchDisputed(match);
         }
 

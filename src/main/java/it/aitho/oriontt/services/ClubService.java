@@ -77,6 +77,7 @@ public class ClubService {
     }
 
     // approva una richiesta: può farlo solo l'admin di QUEL club
+    @Transactional
     public ClubMembershipDTO approveMembership(Long membershipId, Long accountId) {
 
         // 1. 404 se la richiesta non esiste
@@ -93,6 +94,10 @@ public class ClubService {
 
         membership.setStatus(MembershipStatus.APPROVED);   // cambia solo lo status, il ruolo resta MEMBER
         clubMembershipRepository.save(membership);         // ha già un id → UPDATE
+
+        // notifiche: richiesta approvata, si spegne per tutti gli admin del club
+        notificationService.completeForAll(NotificationType.CLUB_JOIN_REQUESTED, membershipId);
+
         return toMembershipDTO(membership);
     }
 
@@ -116,6 +121,7 @@ public class ClubService {
     }
 
     // DELETE /api/clubs/memberships/{id} → l'admin rifiuta una richiesta in attesa
+    @Transactional
     public void rejectMembership(Long membershipId, Long accountId) {
 
         // 404 se la richiesta non esiste
@@ -130,10 +136,14 @@ public class ClubService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Membership already approved");
         }
 
-        clubMembershipRepository.delete(membership);   // cancella la riga
+        clubMembershipRepository.delete(membership);
+
+        // notifiche: richiesta rifiutata
+        notificationService.completeForAll(NotificationType.CLUB_JOIN_REQUESTED, membershipId);
     }
 
     // DELETE /api/clubs/me/membership → il giocatore esce, o annulla la sua richiesta
+    @Transactional
     public void leaveClub(Long accountId) {
 
         // 404 se non ha nessun club
@@ -146,6 +156,9 @@ public class ClubService {
         }
 
         clubMembershipRepository.delete(mine);
+
+        // notifiche: se era ancora una richiesta in attesa, l'ha ritirata lui
+        notificationService.completeForAll(NotificationType.CLUB_JOIN_REQUESTED, mine.getId());
     }
 
     // nomina un admin, oppure lo riporta a semplice membro
