@@ -24,7 +24,7 @@ public class AccountController {
     }
 
     // POST API Register account (mandata da Ale su Teams)
-    // POST /api/accounts → iscrizione di un nuovo giocatore (account PENDING)
+    // POST /api/accounts → iscrizione: l'account resta PENDING finché non sceglie la password dal link
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)   // 201 invece di 200: è stata creata una risorsa nuova
     public AccountDTO register(@Valid @RequestBody RegisterRequestDTO request) {   // @RequestBody: JSON → DTO · @Valid: controlla i campi

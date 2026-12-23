@@ -38,6 +38,9 @@ class MatchServiceTest {
     // NotificationService finto: nei test non si salvano notifiche vere
     @Mock
     private NotificationService notificationService;
+    // ClubAccessService finto: nei test i controlli sul club non bloccano niente
+    @Mock
+    private ClubAccessService clubAccessService;
 
     // Il Service vero, a cui Mockito passa i mock qui sopra (constructor injection)
     @InjectMocks

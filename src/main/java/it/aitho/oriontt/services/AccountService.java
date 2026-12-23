@@ -29,15 +29,18 @@ public class AccountService {
     private final EmailService emailService;
     private final SecureRandom random = new SecureRandom();   // generatore casuale "sicuro" (non prevedibile)
     private final NotificationService notificationService;
+    private final PasswordService passwordService;            // manda il link per scegliere la password
 
     // constructor injection: Spring passa tutto quello che serve
     public AccountService(AccountRepository accountRepository, PlayerRepository playerRepository,
-                          PasswordEncoder passwordEncoder, EmailService emailService, NotificationService notificationService) {
+                          PasswordEncoder passwordEncoder, EmailService emailService,
+                          NotificationService notificationService, PasswordService passwordService) {
         this.accountRepository = accountRepository;
         this.playerRepository = playerRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
         this.notificationService = notificationService;
+        this.passwordService = passwordService;
     }
 
     // POST iscrizione: crea un account PENDING (ruolo PLAYER, senza password)
@@ -67,8 +70,8 @@ public class AccountService {
         account.setFitetCardNumber(card);
 
         accountRepository.save(account);    // id null → INSERT nel DB
-        // dopo il save: solo adesso l'account ha un id da mettere in reference_id
-        notificationService.notifyAccountRegistered(account);
+        // niente approvazione dell'admin: riceve il link, sceglie la password e l'account è attivo
+        passwordService.sendLink(account);
         return toDTO(account);              // Account → AccountDTO per la risposta
     }
 
@@ -136,7 +139,8 @@ public class AccountService {
     }
 
     // Iniziali maiuscole, resto minuscolo. Gestisce anche i nomi composti:
-    private String capitalizeName(String name) {
+    // static: la usa anche InvitationService
+    static String capitalizeName(String name) {
         if (name == null) {
             return null;                              // il controllo dei campi obbligatori lo faremo con la validazione
         }

@@ -1,9 +1,6 @@
 package it.aitho.oriontt.services;
 
-import it.aitho.oriontt.dto.ClubDTO;
-import it.aitho.oriontt.dto.ClubMemberDTO;
-import it.aitho.oriontt.dto.ClubMembershipDTO;
-import it.aitho.oriontt.dto.CreateClubRequestDTO;
+import it.aitho.oriontt.dto.*;
 import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.ClubMembershipRepository;
@@ -24,13 +21,16 @@ public class ClubService {
     private final AccountRepository accountRepository;
     private final ClubMembershipRepository clubMembershipRepository;
     private final NotificationService notificationService;
+    private final ClubAccessService clubAccessService;
 
     public ClubService(ClubRepository clubRepository, AccountRepository accountRepository,
-                       ClubMembershipRepository clubMembershipRepository, NotificationService notificationService) {
+                       ClubMembershipRepository clubMembershipRepository, NotificationService notificationService,
+                       ClubAccessService clubAccessService) {
         this.clubRepository = clubRepository;
         this.accountRepository = accountRepository;
         this.clubMembershipRepository = clubMembershipRepository;
         this.notificationService = notificationService;
+        this.clubAccessService = clubAccessService;
     }
 
     // GET /api/clubs → elenco dei club in ordine alfabetico
@@ -42,11 +42,34 @@ public class ClubService {
         return result;
     }
 
+    // GET /api/clubs/me → il mio club o la mia richiesta in attesa; null se non ho nessuno dei due
+    public MyClubDTO getMyClub(Long accountId) {
+        return clubMembershipRepository.findByAccountId(accountId)
+                .map(m -> new MyClubDTO(m.getId(), toDTO(m.getClub()), m.getRole(), m.getStatus()))
+                .orElse(null);
+    }
+
+    // GET /api/clubs/me/members → i compagni di club, senza email: lo vede ogni membro
+    public List<ClubMateDTO> getMyClubMates(Long accountId) {
+        Long clubId = clubAccessService.requireMember(accountId).getClub().getId();   // 403 se non ha un club
+        List<ClubMateDTO> result = new ArrayList<>();
+        for (ClubMembership m : clubMembershipRepository.findByClubIdAndStatus(clubId, MembershipStatus.APPROVED)) {
+            Account a = m.getAccount();
+            result.add(new ClubMateDTO(a.getId(), a.getFirstName(), a.getLastName(), m.getRole()));
+        }
+        return result;
+    }
+
     // POST /api/clubs → crea un club, chi lo crea ne diventa admin
     // @Transactional: club e appartenenza si salvano insieme, oppure nessuno dei due
     @Transactional
     public ClubDTO createClub(Long accountId, CreateClubRequestDTO request) {
         Account account = getAccountWithoutClub(accountId);   // 404 o 409
+
+        // 409 se c'è già: chi gioca lì deve chiedere di entrare, non aprirne un doppione
+        if (clubRepository.existsByNameIgnoreCaseAndCityIgnoreCase(request.getName().trim(), request.getCity().trim())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Club already exists");
+        }
 
         Club club = new Club();
         club.setName(request.getName().trim());
@@ -95,8 +118,9 @@ public class ClubService {
         membership.setStatus(MembershipStatus.APPROVED);   // cambia solo lo status, il ruolo resta MEMBER
         clubMembershipRepository.save(membership);         // ha già un id → UPDATE
 
-        // notifiche: richiesta approvata, si spegne per tutti gli admin del club
+        // notifiche: richiesta approvata, si spegne per tutti gli admin del club e si avvisa il giocatore
         notificationService.completeForAll(NotificationType.CLUB_JOIN_REQUESTED, membershipId);
+        notificationService.notifyClubJoinApproved(membership);
 
         return toMembershipDTO(membership);
     }
@@ -140,6 +164,7 @@ public class ClubService {
 
         // notifiche: richiesta rifiutata
         notificationService.completeForAll(NotificationType.CLUB_JOIN_REQUESTED, membershipId);
+        notificationService.notifyClubJoinRejected(membership.getAccount(), membership.getClub());
     }
 
     // DELETE /api/clubs/me/membership → il giocatore esce, o annulla la sua richiesta

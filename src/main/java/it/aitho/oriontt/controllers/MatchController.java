@@ -27,12 +27,22 @@ public class MatchController {
     // le converte in MatchDTO con MatchDTO.from(...) → nel JSON esce solo quello che decide il DTO
     // (niente email, ruolo, status o tessera degli account)
 
-    // GET /api/matches → tutte le partite
+    // GET /api/matches → le partite del mio club
     @GetMapping                             // vuota: l'URL resta /api/matches
     public List<MatchDTO> getAllMatches() { // List = tante partite, non una
         List<MatchDTO> result = new ArrayList<>();
         // per ogni Match (Entity) che arriva dal Service, creo il suo MatchDTO
         for (Match match : matchService.getAllMatches()) {
+            result.add(MatchDTO.from(match));
+        }
+        return result;
+    }
+
+    // GET /api/matches/disputed → le contestate di tutti i club, solo per l'admin dell'app
+    @GetMapping("/disputed")
+    public List<MatchDTO> getDisputedMatches() {
+        List<MatchDTO> result = new ArrayList<>();
+        for (Match match : matchService.getDisputedMatches()) {
             result.add(MatchDTO.from(match));
         }
         return result;

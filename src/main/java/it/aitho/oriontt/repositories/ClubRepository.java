@@ -9,4 +9,7 @@ public interface ClubRepository extends JpaRepository<Club, Long> {
 
     // SELECT ... ORDER BY name → elenco dei club in ordine alfabetico
     List<Club> findAllByOrderByNameAsc();
+
+    // esiste già lo stesso club nella stessa città? (maiuscole e minuscole non contano)
+    boolean existsByNameIgnoreCaseAndCityIgnoreCase(String name, String city);
 }

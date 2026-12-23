@@ -62,12 +62,19 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account not approved");
         }
 
-        // 4. il player collegato (l'admin non ce l'ha → null)
+        return createSession(account);
+    }
+
+    // crea il token di un account già verificato
+    // lo usano il login, la scelta della password e l'invito al club
+    public LoginResponseDTO createSession(Account account) {
+
+        // il player collegato (l'admin può non averlo → null)
         Long playerId = playerRepository.findByAccountId(account.getId())
                 .map(Player::getId)    // se c'è, prendo solo l'id
                 .orElse(null);
 
-        // 5. creo il token: chi sei (subject), ruolo, scadenza
+        // il token: chi sei (subject), ruolo, scadenza
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("orion-tt")

@@ -75,17 +75,6 @@ public class NotificationService {
         create(recipient.getAccount(), NotificationType.MATCH_TO_CONFIRM, message, match.getId());
     }
 
-    // avvisa TUTTI gli admin dell'app: una riga per ogni admin
-    public void notifyAccountRegistered(Account newAccount) {
-        String message = "Nuova iscrizione da approvare: "
-                + newAccount.getFirstName() + " " + newAccount.getLastName();
-
-        for (Account admin : accountRepository.findByRole(AccountRole.ADMIN)) {
-            // admin = chi riceve, newAccount = di chi si parla
-            create(admin, NotificationType.ACCOUNT_REGISTERED, message, newAccount.getId());
-        }
-    }
-
     // avvisa gli admin di QUEL club: c'è una richiesta da approvare
     public void notifyClubJoinRequested(ClubMembership request) {
         Account applicant = request.getAccount();   // chi chiede di entrare
@@ -98,6 +87,20 @@ public class NotificationService {
             // reference_id = id della richiesta: è quello che serve per approvarla
             create(admin.getAccount(), NotificationType.CLUB_JOIN_REQUESTED, message, request.getId());
         }
+    }
+
+    // avvisa chi aveva chiesto di entrare: l'admin ha approvato
+    // solo informativa: si spegne quando la apre (markAsRead)
+    public void notifyClubJoinApproved(ClubMembership membership) {
+        Club club = membership.getClub();
+        create(membership.getAccount(), NotificationType.CLUB_JOIN_APPROVED,
+                "Ora fai parte di " + club.getName(), club.getId());
+    }
+
+    // avvisa chi aveva chiesto di entrare: l'admin ha rifiutato (solo informativa)
+    public void notifyClubJoinRejected(Account applicant, Club club) {
+        create(applicant, NotificationType.CLUB_JOIN_REJECTED,
+                club.getName() + " non ha accettato la tua richiesta", club.getId());
     }
 
     // avvisa chi deve decidere su una partita contestata

@@ -1,6 +1,7 @@
 package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.PlayerDTO;
+import it.aitho.oriontt.dto.PlayerNameDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
 import it.aitho.oriontt.entities.Account;
 import it.aitho.oriontt.entities.Player;
@@ -27,6 +28,8 @@ public class PlayerServiceTest {
     private PlayerRepository playerRepository; // Repository finto: niente DB
     @Mock
     private MatchRepository matchRepository;
+    @Mock
+    private ClubAccessService clubAccessService; // decide chi vedo: finto, nei test non blocca niente
 
     @InjectMocks
     private PlayerService playerService; // Service vero, con dentro il Repository finto
@@ -34,12 +37,12 @@ public class PlayerServiceTest {
     // GET /api/players
     @Test
     void getAllPlayers() {
-        // Arrange: quando il Service chiama findAll(), il Repository finto restituisce una lista con un Player
-        // il Repository restituisce Player (non DTO): la trasformazione la fa il Service
-        when(playerRepository.findAll()).thenReturn(List.of(getPlayerMock()));
+        // Arrange: ClubAccessService finto restituisce i giocatori del mio club (qui uno solo)
+        // restituisce Player (non DTO): la trasformazione la fa il Service
+        when(clubAccessService.visiblePlayers()).thenReturn(List.of(getPlayerMock()));
 
         // Act: chiamo il Service vero, result = lista di DTO creata dal Service
-        List<PlayerDTO> result = playerService.getAllPlayers();
+        List<PlayerNameDTO> result = playerService.getAllPlayers();
 
         // Assert: il Service ha trasformato bene il Player in DTO
         // get(0) = primo elemento della lista; assertEquals(atteso, reale): se diversi il test è rosso
@@ -50,9 +53,9 @@ public class PlayerServiceTest {
     // GET /api/players (lista vuota)
     @Test
     void getAllPlayersEmptyList() {
-        when(playerRepository.findAll()).thenReturn(List.of());
+        when(clubAccessService.visiblePlayers()).thenReturn(List.of());
 
-        List<PlayerDTO> result = playerService.getAllPlayers();
+        List<PlayerNameDTO> result = playerService.getAllPlayers();
 
         assertTrue(result.isEmpty()); // vero se la lista non ha elementi
     }

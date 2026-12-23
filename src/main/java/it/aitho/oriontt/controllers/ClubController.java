@@ -5,6 +5,7 @@ import it.aitho.oriontt.entities.MembershipStatus;
 import it.aitho.oriontt.services.ClubService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +27,19 @@ public class ClubController {
     @GetMapping
     public List<ClubDTO> getClubs() {
         return clubService.getClubs();   // nessuna logica qui: passa tutto al Service
+    }
+
+    // GET /api/clubs/me → il mio club o la mia richiesta in attesa · 204 se non ho un club
+    @GetMapping("/me")
+    public ResponseEntity<MyClubDTO> getMyClub(@AuthenticationPrincipal Jwt jwt) {
+        MyClubDTO mine = clubService.getMyClub(Long.valueOf(jwt.getSubject()));
+        return mine == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(mine);
+    }
+
+    // GET /api/clubs/me/members → i compagni di club (solo nomi), per tutti i membri
+    @GetMapping("/me/members")
+    public List<ClubMateDTO> getMyClubMates(@AuthenticationPrincipal Jwt jwt) {
+        return clubService.getMyClubMates(Long.valueOf(jwt.getSubject()));
     }
 
     // POST /api/clubs → crea un club, chi lo crea ne diventa admin

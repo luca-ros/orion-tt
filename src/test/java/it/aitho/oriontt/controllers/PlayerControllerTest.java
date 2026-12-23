@@ -1,6 +1,7 @@
 package it.aitho.oriontt.controllers;
 
 import it.aitho.oriontt.dto.PlayerDTO;
+import it.aitho.oriontt.dto.PlayerNameDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
 import it.aitho.oriontt.services.PlayerService;
 import org.junit.jupiter.api.Test;
@@ -35,15 +36,15 @@ public class PlayerControllerTest {
     @Test
     void getAllPlayers() throws Exception {
 
-        // 1. il Service finto restituisce una lista con un DTO (id, nome, cognome, email)
-        when(playerService.getAllPlayers()).thenReturn(List.of(new PlayerDTO(1L, "Long", "Ma", "aitho@test1.it")));
+        // 1. il Service finto restituisce una lista con un DTO (id, nome, cognome)
+        when(playerService.getAllPlayers()).thenReturn(List.of(new PlayerNameDTO(1L, "Long", "Ma")));
 
         // 2. simulo la GET, come Send in Postman
         mockMvc.perform(get("/api/players")).andExpect(status().isOk())   // codice 200
                 .andExpect(jsonPath("$[0].id").value(1))                  // ← id (ora presente nel JSON)
                 .andExpect(jsonPath("$[0].firstName").value("Long"))      // nome del primo giocatore
                 .andExpect(jsonPath("$[0].lastName").value("Ma"))         // cognome
-                .andExpect(jsonPath("$[0].email").value("aitho@test1.it")); // email
+                .andExpect(jsonPath("$[0].email").doesNotExist());        // l'email NON deve uscire
     }
 
     @Test

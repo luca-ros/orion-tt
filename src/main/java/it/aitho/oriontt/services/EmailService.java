@@ -56,8 +56,36 @@ public class EmailService {
         send(to, "Orion TT - richiesta di iscrizione", text);
     }
 
+    // link per scegliere la password: prima iscrizione o password dimenticata
+    // il codice sta dopo #: il browser non lo manda al server che ospita il frontend, quindi non finisce nei suoi log
+    public void sendPasswordLinkEmail(String to, String firstName, String token) {
+        String text = "Ciao " + firstName + ",\n\n"
+                + "apri questo link per scegliere la password di Orion TT:\n"
+                + frontendUrl + "/#password=" + token + "\n\n"
+                + "Vale 24 ore e si usa una volta sola.\n"
+                + "Se non l'hai chiesto tu, ignora questa email.\n\n"
+                + "Orion TT";
+        send(to, "Orion TT - scegli la password", text);
+    }
+
+    // invito personale al club: chi apre il link entra senza altre conferme
+    public void sendClubInvitationEmail(String to, String invitedBy, String clubName, String token) {
+        String text = "Ciao,\n\n"
+                + invitedBy + " ti invita in " + clubName + " su Orion TT, l'app per segnare le partite "
+                + "e vedere la classifica del club.\n\n"
+                + "Accetta l'invito da qui:\n"
+                + frontendUrl + "/#invite=" + token + "\n\n"
+                + "Il link è personale, vale 7 giorni e si usa una volta sola.\n"
+                + "Se non conosci chi ti invita, ignora questa email.\n\n"
+                + "Orion TT";
+        send(to, "Orion TT - invito in " + clubName, text);
+    }
+
     // private: un solo punto che decide console o invio vero (usato dai due method sopra)
     private void send(String to, String subject, String text) {
+
+        // nome del club scritto dagli utenti: l'oggetto di un'email deve stare su una riga sola
+        subject = subject.replaceAll("[\\r\\n]+", " ");
 
         // in locale: niente invio, solo console (così la password la vedi per i test)
         if (!enabled) {

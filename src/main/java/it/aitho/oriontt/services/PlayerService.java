@@ -2,6 +2,7 @@ package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.MatchSummaryDTO;
 import it.aitho.oriontt.dto.PlayerDTO;
+import it.aitho.oriontt.dto.PlayerNameDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.entities.Player;
@@ -21,11 +22,14 @@ public class PlayerService {
     // il Repository che legge la tabella players e matches
     private final PlayerRepository playerRepository;
     private final MatchRepository matchRepository;
+    private final ClubAccessService clubAccessService;   // ogni club vede solo i propri dati
 
-    // constructor: Spring passa qui i due Repository (constructor injection)
-    public PlayerService(PlayerRepository playerRepository, MatchRepository matchRepository) {
+    // constructor: Spring passa qui i Repository e il ClubAccessService (constructor injection)
+    public PlayerService(PlayerRepository playerRepository, MatchRepository matchRepository,
+                         ClubAccessService clubAccessService) {
         this.playerRepository = playerRepository;   // campo ← parametro
         this.matchRepository = matchRepository;
+        this.clubAccessService = clubAccessService;
     }
 
     // Cerca un player per id: se non esiste → 404.
@@ -44,14 +48,14 @@ public class PlayerService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "No player linked to this account"));
     }
 
-    // GET /api/players → tutti i giocatori come DTO
-    public List<PlayerDTO> getAllPlayers() {
-        List<Player> players = playerRepository.findAll();   // SELECT * FROM players
-        List<PlayerDTO> result = new ArrayList<>();          // lista vuota da riempire
+    // GET /api/players → i giocatori del mio club, solo id e nome (l'email non esce)
+    public List<PlayerNameDTO> getAllPlayers() {
+        List<Player> players = clubAccessService.visiblePlayers();
+        List<PlayerNameDTO> result = new ArrayList<>();          // lista vuota da riempire
 
-        // per ogni Player del DB creo il suo PlayerDTO e lo aggiungo a result
+        // per ogni Player creo il suo PlayerNameDTO e lo aggiungo a result
         for (Player player : players) {
-            result.add(toDTO(player));
+            result.add(new PlayerNameDTO(player.getId(), player.getAccount().getFirstName(), player.getAccount().getLastName()));
         }
         return result;
     }
@@ -79,6 +83,7 @@ public class PlayerService {
         }
         //dichiarazione di variabile player locale con inizializzazione
         Player player = getPlayerOrThrow(id);
+        clubAccessService.checkCanSeePlayer(player);   // 403 se è di un altro club
         return new PlayerProfileDTO(player.getId(), player.getAccount().getFirstName(), player.getAccount().getLastName(), player.getAccount().getFitetCardNumber(), buildMatchSummaries(id));
     }
 
@@ -90,11 +95,8 @@ public class PlayerService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid player id");
         }
 
-        // 404: existsById → true se esiste, false se no
-        // ! = "NON" → la condizione è vera quando il giocatore NON esiste
-        if (!playerRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found");
-        }
+        // 404 se non esiste, 403 se è di un altro club
+        clubAccessService.checkCanSeePlayer(getPlayerOrThrow(id));
 
         // controlli superati → costruisco la lista
         return buildMatchSummaries(id);

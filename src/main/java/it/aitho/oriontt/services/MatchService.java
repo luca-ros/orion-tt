@@ -27,19 +27,26 @@ public class MatchService {
     private final PlayerService playerService;
     private final MatchCorrectionRepository matchCorrectionRepository;
     private final NotificationService notificationService;
+    private final ClubAccessService clubAccessService;   // ogni club vede solo i propri dati
 
     // Costruttore: Spring passa qui i Repository e il PlayerService (constructor injection)
-    public MatchService(MatchRepository matchRepository, MatchSetRepository matchSetRepository, PlayerService playerService, MatchCorrectionRepository matchCorrectionRepository, NotificationService notificationService) {
+    public MatchService(MatchRepository matchRepository, MatchSetRepository matchSetRepository, PlayerService playerService, MatchCorrectionRepository matchCorrectionRepository, NotificationService notificationService, ClubAccessService clubAccessService) {
         this.matchRepository = matchRepository;
         this.matchSetRepository = matchSetRepository;
         this.playerService = playerService;
         this.matchCorrectionRepository = matchCorrectionRepository;
         this.notificationService = notificationService;
+        this.clubAccessService = clubAccessService;
     }
 
-    // Restituisce tutte le partite della tabella matches
+    // Le partite del mio club (senza club: solo le mie)
     public List<Match> getAllMatches() {
-        return matchRepository.findAll();   // già pronto in JpaRepository: SELECT * FROM matches
+        return clubAccessService.visibleMatches();
+    }
+
+    // Tutte le contestate, di ogni club: solo per l'admin dell'app (vedi SecurityConfig)
+    public List<Match> getDisputedMatches() {
+        return matchRepository.findByStatus(MatchStatus.DISPUTED);
     }
 
     public Match getMatchById(Long id) {
@@ -51,6 +58,7 @@ public class MatchService {
 
         // orElseThrow: se l'Optional è vuoto, lancia il 404
         Match match = matchRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found"));
+        clubAccessService.checkCanSeeMatch(match);   // 403 se è di un altro club
         return match;
     }
 
@@ -62,6 +70,10 @@ public class MatchService {
         // 404 se uno dei due player non esiste (controllo dentro PlayerService)
         Player player1 = playerService.getPlayerOrThrow(request.getPlayer1Id());
         Player player2 = playerService.getPlayerOrThrow(request.getPlayer2Id());
+
+        // 403 se uno dei due non è del mio club (gli ospiti si aggiungeranno più avanti)
+        clubAccessService.checkCanSeePlayer(player1);
+        clubAccessService.checkCanSeePlayer(player2);
 
         // deve creare un match nel database
         Match match = new Match();

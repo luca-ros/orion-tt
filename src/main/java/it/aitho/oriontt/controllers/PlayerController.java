@@ -3,6 +3,7 @@ package it.aitho.oriontt.controllers;
 import it.aitho.oriontt.dto.EmailUpdateDTO;
 import it.aitho.oriontt.dto.MatchSummaryDTO;
 import it.aitho.oriontt.dto.PlayerDTO;
+import it.aitho.oriontt.dto.PlayerNameDTO;
 import it.aitho.oriontt.dto.PlayerProfileDTO;
 import it.aitho.oriontt.services.PlayerService;
 import jakarta.validation.Valid;
@@ -44,7 +45,7 @@ public class PlayerController {
     @GetMapping
     // vuota: non aggiunge niente al percorso → l'URL resta /api/players
     // (con "/players" diventerebbe /api/players/players)
-    public List<PlayerDTO> getAllPlayers() {
+    public List<PlayerNameDTO> getAllPlayers() {
         // List<Player> = tipo di ritorno: una lista di oggetti Player (tutti i giocatori)
         // parentesi vuote: l'URL non porta nessun valore da leggere (niente id)
         return playerService.getAllPlayers();

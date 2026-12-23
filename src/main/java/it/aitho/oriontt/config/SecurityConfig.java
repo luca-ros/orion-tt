@@ -41,13 +41,19 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // richieste "preflight" del browser (CORS): sempre permesse
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // pubblici: login e iscrizione
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/accounts/register").permitAll()
+                        // pubblici: login, iscrizione, link per la password
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/accounts/register",
+                                "/api/auth/password-link", "/api/auth/password").permitAll()
+                        // pubblici: chi apre un invito può non avere ancora un account (lo protegge il codice del link)
+                        .requestMatchers(HttpMethod.GET, "/api/invitations/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/invitations/*/register").permitAll()
                         // pagina di errore di Spring: permessa, così vedi il vero 400/404 e non un 401
                         .requestMatchers("/error").permitAll()
                         // solo ADMIN: lista account e approvazione
                         .requestMatchers(HttpMethod.GET, "/api/accounts").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/accounts/*/status").hasRole("ADMIN")
+                        // solo ADMIN: contestate di tutti i club
+                        .requestMatchers(HttpMethod.GET, "/api/matches/disputed").hasRole("ADMIN")
                         // solo ADMIN: cambio email di un giocatore
                         // (senza questa riga chiunque sia loggato cambia l'email degli altri)
                         .requestMatchers(HttpMethod.PATCH, "/api/players/*").hasRole("ADMIN")

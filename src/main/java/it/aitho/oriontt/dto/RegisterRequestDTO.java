@@ -2,6 +2,7 @@ package it.aitho.oriontt.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class RegisterRequestDTO {
     // controllati da @Valid nel Controller: se non validi → 400, prima di arrivare al Service
@@ -10,9 +11,11 @@ public class RegisterRequestDTO {
     private String email;            // obbligatoria, con formato valido
 
     @NotBlank
+    @Size(max = 60)
     private String firstName;        // obbligatorio
 
     @NotBlank
+    @Size(max = 60)
     private String lastName;         // obbligatorio
 
     private String fitetCardNumber;  // facoltativo: se non arriva nel JSON resta null
