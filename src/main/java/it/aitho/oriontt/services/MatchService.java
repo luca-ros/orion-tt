@@ -272,21 +272,26 @@ public class MatchService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the players of this match can reject");
         }
 
-        // blocco 5: contestata → decide un terzo (il winner calcolato dai set RESTA)
-        // 1. nuovo stato
-        match.setStatus(MatchStatus.DISPUTED);
-        // 2. quando è stata contestata → parte il timer di 12h
-        match.setDisputedAt(LocalDateTime.now());
-        // 3. chi ha rifiutato → il giocatore loggato (variabile del blocco 2)
-        match.setDisputedBy(player);
+        // blocco 4b: 409 se ha già confermato, non può più contestare
+        // chi chiude la partita ha già confermato in automatico
+        boolean alreadyConfirmed = isPlayer1 ? match.isPlayer1Confirmed() : match.isPlayer2Confirmed();
+        if (alreadyConfirmed) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Already confirmed");
+        }
 
-        // 4. chi decide? l'admin se non c'è un arbitro terzo
+        // blocco 5: contestata → decide un terzo (il winner calcolato dai set RESTA)
+        match.setStatus(MatchStatus.DISPUTED);
+        match.setDisputedAt(LocalDateTime.now());   // parte il timer di 12h
+        match.setDisputedBy(player);                // chi ha rifiutato
+
+        // chi decide? l'admin se non c'è un arbitro terzo
         Player closedBy = match.getClosedBy();
         boolean refereeIsPlayer = closedBy == null
                 || closedBy.getId().equals(match.getPlayer1().getId())
                 || closedBy.getId().equals(match.getPlayer2().getId());
 
         match.setEscalatedToAdmin(refereeIsPlayer);
+        notificationService.notifyMatchDisputed(match);   // avvisa l'arbitro o gli admin
 
         return matchRepository.save(match);
     }
@@ -341,6 +346,7 @@ public class MatchService {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin cannot escalate");
                 }
                 match.setEscalatedToAdmin(true);
+                notificationService.notifyMatchDisputed(match);
                 return matchRepository.save(match);    // niente resolvedBy: non è una decisione finale
             }
             case null -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action is required");
@@ -515,6 +521,7 @@ public class MatchService {
                 MatchStatus.DISPUTED, now.minusHours(REFEREE_HOURS));
         for (Match match : toEscalate) {
             match.setEscalatedToAdmin(true);
+            notificationService.notifyMatchDisputed(match);
         }
 
         matchRepository.saveAll(toConfirm);      // UPDATE di tutte le partite cambiate

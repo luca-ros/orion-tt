@@ -90,6 +90,25 @@ public class NotificationService {
         }
     }
 
+    // avvisa chi deve decidere su una partita contestata
+    public void notifyMatchDisputed(Match match) {
+        Account a1 = match.getPlayer1().getAccount();
+        Account a2 = match.getPlayer2().getAccount();
+        String message = "Partita contestata da decidere: "
+                + a1.getFirstName() + " " + a1.getLastName() + " - "
+                + a2.getFirstName() + " " + a2.getLastName();
+
+        if (match.isEscalatedToAdmin()) {
+            // decide l'admin → una riga per ogni admin dell'app
+            for (Account admin : accountRepository.findByRole(AccountRole.ADMIN)) {
+                create(admin, NotificationType.MATCH_DISPUTED, message, match.getId());
+            }
+        } else {
+            // decide l'arbitro terzo = chi ha chiuso la partita
+            create(match.getClosedBy().getAccount(), NotificationType.MATCH_DISPUTED, message, match.getId());
+        }
+    }
+
     // private: crea e salva una notifica, lo riuseremo per tutti gli eventi
     private void create(Account account, NotificationType type, String message, Long referenceId) {
         Notification notification = new Notification();
