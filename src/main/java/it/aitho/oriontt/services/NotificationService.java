@@ -3,6 +3,7 @@ package it.aitho.oriontt.services;
 import it.aitho.oriontt.dto.NotificationDTO;
 import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
+import it.aitho.oriontt.repositories.ClubMembershipRepository;
 import it.aitho.oriontt.repositories.NotificationRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,10 +18,12 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final AccountRepository accountRepository;
+    private final ClubMembershipRepository clubMembershipRepository;
 
-    public NotificationService(NotificationRepository notificationRepository, AccountRepository accountRepository) {
+    public NotificationService(NotificationRepository notificationRepository, AccountRepository accountRepository, ClubMembershipRepository clubMembershipRepository) {
         this.notificationRepository = notificationRepository;
         this.accountRepository = accountRepository;
+        this.clubMembershipRepository = clubMembershipRepository;
     }
 
     // GET /api/notifications → ultime 10 dell'account, dalla più recente
@@ -70,6 +73,20 @@ public class NotificationService {
         for (Account admin : accountRepository.findByRole(AccountRole.ADMIN)) {
             // admin = chi riceve, newAccount = di chi si parla
             create(admin, NotificationType.ACCOUNT_REGISTERED, message, newAccount.getId());
+        }
+    }
+
+    // avvisa gli admin di QUEL club: c'è una richiesta da approvare
+    public void notifyClubJoinRequested(ClubMembership request) {
+        Account applicant = request.getAccount();   // chi chiede di entrare
+        Club club = request.getClub();
+
+        String message = applicant.getFirstName() + " " + applicant.getLastName()
+                + " chiede di entrare in " + club.getName();
+
+        for (ClubMembership admin : clubMembershipRepository.findByClubIdAndRole(club.getId(), ClubRole.ADMIN)) {
+            // reference_id = id della richiesta: è quello che serve per approvarla
+            create(admin.getAccount(), NotificationType.CLUB_JOIN_REQUESTED, message, request.getId());
         }
     }
 

@@ -23,12 +23,14 @@ public class ClubService {
     private final ClubRepository clubRepository;
     private final AccountRepository accountRepository;
     private final ClubMembershipRepository clubMembershipRepository;
+    private final NotificationService notificationService;
 
     public ClubService(ClubRepository clubRepository, AccountRepository accountRepository,
-                       ClubMembershipRepository clubMembershipRepository) {
+                       ClubMembershipRepository clubMembershipRepository, NotificationService notificationService) {
         this.clubRepository = clubRepository;
         this.accountRepository = accountRepository;
         this.clubMembershipRepository = clubMembershipRepository;
+        this.notificationService = notificationService;
     }
 
     // GET /api/clubs → elenco dei club in ordine alfabetico
@@ -58,6 +60,8 @@ public class ClubService {
     }
 
     // POST /api/clubs/{id}/memberships → chiede di entrare: decide l'admin del club
+    // @Transactional: richiesta e notifica si salvano insieme, oppure nessuna delle due
+    @Transactional
     public ClubMembershipDTO requestMembership(Long clubId, Long accountId) {
         Club club = clubRepository.findById(clubId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Club not found"));
@@ -65,6 +69,10 @@ public class ClubService {
 
         // chi chiede è un semplice membro, in attesa di approvazione
         ClubMembership membership = saveMembership(account, club, ClubRole.MEMBER, MembershipStatus.PENDING);
+
+        // dopo il save: alla notifica serve l'id della richiesta
+        notificationService.notifyClubJoinRequested(membership);
+
         return toMembershipDTO(membership);
     }
 
