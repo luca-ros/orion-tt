@@ -31,17 +31,20 @@ public class AccountService {
     private final PasswordEncoder passwordEncoder;     // BCrypt, creato in PasswordConfig
     private final EmailService emailService;
     private final SecureRandom random = new SecureRandom();   // generatore casuale "sicuro" (non prevedibile)
+    private final NotificationService notificationService;
 
     // constructor injection: Spring passa tutto quello che serve
     public AccountService(AccountRepository accountRepository, PlayerRepository playerRepository,
-                          PasswordEncoder passwordEncoder, EmailService emailService) {
+                          PasswordEncoder passwordEncoder, EmailService emailService, NotificationService notificationService) {
         this.accountRepository = accountRepository;
         this.playerRepository = playerRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
+        this.notificationService = notificationService;
     }
 
     // POST iscrizione: crea un account PENDING (ruolo PLAYER, senza password)
+    @Transactional
     public AccountDTO register(RegisterRequestDTO request) {
 
         String email = request.getEmail().trim().toLowerCase();
@@ -67,6 +70,8 @@ public class AccountService {
         account.setFitetCardNumber(card);
 
         accountRepository.save(account);    // id null → INSERT nel DB
+        // dopo il save: solo adesso l'account ha un id da mettere in reference_id
+        notificationService.notifyAccountRegistered(account);
         return toDTO(account);              // Account → AccountDTO per la risposta
     }
 

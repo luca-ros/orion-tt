@@ -2,6 +2,7 @@ package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.NotificationDTO;
 import it.aitho.oriontt.entities.*;
+import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.NotificationRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,9 +16,11 @@ import java.util.List;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final AccountRepository accountRepository;
 
-    public NotificationService(NotificationRepository notificationRepository) {
+    public NotificationService(NotificationRepository notificationRepository, AccountRepository accountRepository) {
         this.notificationRepository = notificationRepository;
+        this.accountRepository = accountRepository;
     }
 
     // GET /api/notifications → ultime 10 dell'account, dalla più recente
@@ -57,6 +60,17 @@ public class NotificationService {
                 + opponent.getFirstName() + " " + opponent.getLastName();
 
         create(recipient.getAccount(), NotificationType.MATCH_TO_CONFIRM, message, match.getId());
+    }
+
+    // avvisa TUTTI gli admin dell'app: una riga per ogni admin
+    public void notifyAccountRegistered(Account newAccount) {
+        String message = "Nuova iscrizione da approvare: "
+                + newAccount.getFirstName() + " " + newAccount.getLastName();
+
+        for (Account admin : accountRepository.findByRole(AccountRole.ADMIN)) {
+            // admin = chi riceve, newAccount = di chi si parla
+            create(admin, NotificationType.ACCOUNT_REGISTERED, message, newAccount.getId());
+        }
     }
 
     // private: crea e salva una notifica, lo riuseremo per tutti gli eventi
