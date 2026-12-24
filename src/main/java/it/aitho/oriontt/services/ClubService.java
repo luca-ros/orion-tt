@@ -3,8 +3,10 @@ package it.aitho.oriontt.services;
 import it.aitho.oriontt.dto.*;
 import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
+import it.aitho.oriontt.repositories.ClubInvitationRepository;
 import it.aitho.oriontt.repositories.ClubMembershipRepository;
 import it.aitho.oriontt.repositories.ClubRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,15 +24,18 @@ public class ClubService {
     private final ClubMembershipRepository clubMembershipRepository;
     private final NotificationService notificationService;
     private final ClubAccessService clubAccessService;
+    private final ClubInvitationRepository clubInvitationRepository;
 
     public ClubService(ClubRepository clubRepository, AccountRepository accountRepository,
                        ClubMembershipRepository clubMembershipRepository, NotificationService notificationService,
-                       ClubAccessService clubAccessService) {
+                       ClubAccessService clubAccessService,
+                       ClubInvitationRepository clubInvitationRepository) {
         this.clubRepository = clubRepository;
         this.accountRepository = accountRepository;
         this.clubMembershipRepository = clubMembershipRepository;
         this.notificationService = notificationService;
         this.clubAccessService = clubAccessService;
+        this.clubInvitationRepository = clubInvitationRepository;
     }
 
     // GET /api/clubs → elenco dei club in ordine alfabetico
@@ -55,7 +60,7 @@ public class ClubService {
         List<ClubMateDTO> result = new ArrayList<>();
         for (ClubMembership m : clubMembershipRepository.findByClubIdAndStatus(clubId, MembershipStatus.APPROVED)) {
             Account a = m.getAccount();
-            result.add(new ClubMateDTO(a.getId(), a.getFirstName(), a.getLastName(), m.getRole()));
+            result.add(new ClubMateDTO(m.getId(), a.getId(), a.getFirstName(), a.getLastName(), m.getRole()));
         }
         return result;
     }
@@ -67,7 +72,9 @@ public class ClubService {
         Account account = getAccountWithoutClub(accountId);   // 404 o 409
 
         // 409 se c'è già: chi gioca lì deve chiedere di entrare, non aprirne un doppione
-        if (clubRepository.existsByNameIgnoreCaseAndCityIgnoreCase(request.getName().trim(), request.getCity().trim())) {
+        // "A.S.D. Pongistica-Messina" = "Pongistica Messina", ma "Pongistica Messina Special" è un altro club
+        String nameKey = ClubName.key(request.getName(), request.getCity());
+        if (clubRepository.existsByNameKey(nameKey)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Club already exists");
         }
 
@@ -75,7 +82,13 @@ public class ClubService {
         club.setName(request.getName().trim());
         club.setCity(request.getCity().trim());
         club.setAddress(request.getAddress());
-        clubRepository.save(club);   // INSERT: da qui club ha il suo id
+        club.setNameKey(nameKey);
+        try {
+            clubRepository.saveAndFlush(club);   // INSERT subito: da qui club ha il suo id
+        } catch (DataIntegrityViolationException e) {
+            // due richieste uguali nello stesso istante: la seconda la ferma il vincolo UNIQUE
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Club already exists");
+        }
 
         // chi crea il club lo gestisce ed è dentro subito
         saveMembership(account, club, ClubRole.ADMIN, MembershipStatus.APPROVED);
@@ -175,6 +188,12 @@ public class ClubService {
         ClubMembership mine = clubMembershipRepository.findByAccountId(accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account has no club"));
 
+        // sono l'unico membro: uscendo il club si chiude (es. creato per sbaglio)
+        if (isOnlyMember(mine)) {
+            closeClub(mine);
+            return;
+        }
+
         // un admin può uscire solo se ne resta almeno un altro
         if (mine.getRole() == ClubRole.ADMIN) {
             checkNotLastAdmin(mine.getClub().getId());
@@ -242,6 +261,29 @@ public class ClubService {
         membership.setStatus(status);
         membership.setCreatedAt(LocalDateTime.now());
         return clubMembershipRepository.save(membership);
+    }
+
+    // true se sono dentro (APPROVED) e non c'è nessun altro membro
+    // chi è PENDING non è nel club: la sua uscita annulla solo la richiesta
+    private boolean isOnlyMember(ClubMembership mine) {
+        return mine.getStatus() == MembershipStatus.APPROVED
+                && clubMembershipRepository.countByClubIdAndStatus(mine.getClub().getId(), MembershipStatus.APPROVED) == 1;
+    }
+
+    // chiude il club: prima le righe che lo usano come foreign key, poi il club
+    private void closeClub(ClubMembership mine) {
+        Club club = mine.getClub();
+
+        // chi aspettava una risposta torna libero e viene avvisato
+        for (ClubMembership request : clubMembershipRepository.findByClubIdAndStatus(club.getId(), MembershipStatus.PENDING)) {
+            notificationService.completeForAll(NotificationType.CLUB_JOIN_REQUESTED, request.getId());
+            notificationService.notifyClubJoinRejected(request.getAccount(), club);
+            clubMembershipRepository.delete(request);
+        }
+
+        clubInvitationRepository.deleteByClubId(club.getId());   // i link già mandati smettono di funzionare
+        clubMembershipRepository.delete(mine);
+        clubRepository.delete(club);
     }
 
     // 409 se il club ha un solo admin

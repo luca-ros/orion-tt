@@ -24,6 +24,11 @@ public class Club {
     @Column(name = "address")
     private String address;
 
+    // nome e città puliti (vedi ClubName): UNIQUE, così due club uguali non entrano neanche nello stesso istante
+    // può essere null solo nei club creati prima di questa colonna: li riempie ClubNameKeyInitializer
+    @Column(name = "name_key", unique = true, length = 160)
+    private String nameKey;
+
     // costruttore vuoto: serve a JPA per creare l'oggetto quando legge una riga
     public Club() {
     }
@@ -50,6 +55,14 @@ public class Club {
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public String getNameKey() {
+        return nameKey;
+    }
+
+    public void setNameKey(String nameKey) {
+        this.nameKey = nameKey;
     }
 
     public Long getId() {

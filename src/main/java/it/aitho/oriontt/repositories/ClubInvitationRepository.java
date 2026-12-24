@@ -16,6 +16,9 @@ public interface ClubInvitationRepository extends JpaRepository<ClubInvitation, 
     // inviti aperti di quel club per la stessa email → si sostituiscono
     List<ClubInvitation> findByClubIdAndEmailAndAcceptedAtIsNull(Long clubId, String email);
 
+    // cancella TUTTI gli inviti di un club, anche quelli già accettati → serve quando il club si chiude
+    void deleteByClubId(Long clubId);
+
     // cerca per id E per club: l'invito di un altro club non viene trovato
     Optional<ClubInvitation> findByIdAndClubIdAndAcceptedAtIsNull(Long id, Long clubId);
 }

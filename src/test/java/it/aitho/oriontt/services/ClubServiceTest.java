@@ -1,0 +1,113 @@
+package it.aitho.oriontt.services;
+
+import it.aitho.oriontt.dto.CreateClubRequestDTO;
+import it.aitho.oriontt.entities.*;
+import it.aitho.oriontt.repositories.AccountRepository;
+import it.aitho.oriontt.repositories.ClubInvitationRepository;
+import it.aitho.oriontt.repositories.ClubMembershipRepository;
+import it.aitho.oriontt.repositories.ClubRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ClubServiceTest {
+
+    @Mock
+    private ClubRepository clubRepository;
+    @Mock
+    private AccountRepository accountRepository;
+    @Mock
+    private ClubMembershipRepository clubMembershipRepository;
+    @Mock
+    private NotificationService notificationService;
+    @Mock
+    private ClubAccessService clubAccessService;
+    @Mock
+    private ClubInvitationRepository clubInvitationRepository;
+
+    @InjectMocks
+    private ClubService clubService;
+
+    // Caso: unico membro → il club si chiude, chi era in attesa viene avvisato
+    @Test
+    void leaveClub_onlyMember_closesClub() {
+        ClubMembership mine = getMembershipMock(ClubRole.ADMIN, MembershipStatus.APPROVED);
+        ClubMembership request = getMembershipMock(ClubRole.MEMBER, MembershipStatus.PENDING);
+        when(clubMembershipRepository.findByAccountId(1L)).thenReturn(Optional.of(mine));
+        when(clubMembershipRepository.countByClubIdAndStatus(any(), eq(MembershipStatus.APPROVED))).thenReturn(1L);
+        when(clubMembershipRepository.findByClubIdAndStatus(any(), eq(MembershipStatus.PENDING))).thenReturn(List.of(request));
+
+        clubService.leaveClub(1L);
+
+        verify(notificationService).notifyClubJoinRejected(request.getAccount(), mine.getClub());
+        verify(clubMembershipRepository).delete(request);
+        verify(clubInvitationRepository).deleteByClubId(any());
+        verify(clubMembershipRepository).delete(mine);
+        verify(clubRepository).delete(mine.getClub());
+    }
+
+    // Caso: unico admin ma con altri membri → 409, il club resta
+    @Test
+    void leaveClub_lastAdminWithMembers_conflict() {
+        ClubMembership mine = getMembershipMock(ClubRole.ADMIN, MembershipStatus.APPROVED);
+        when(clubMembershipRepository.findByAccountId(1L)).thenReturn(Optional.of(mine));
+        when(clubMembershipRepository.countByClubIdAndStatus(any(), eq(MembershipStatus.APPROVED))).thenReturn(2L);
+        when(clubMembershipRepository.countByClubIdAndRole(any(), eq(ClubRole.ADMIN))).thenReturn(1L);
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> clubService.leaveClub(1L));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(clubRepository, never()).delete(any());
+    }
+
+    // Caso: chi è ancora in attesa ritira solo la sua richiesta, il club resta
+    @Test
+    void leaveClub_pendingRequest_keepsClub() {
+        ClubMembership mine = getMembershipMock(ClubRole.MEMBER, MembershipStatus.PENDING);
+        when(clubMembershipRepository.findByAccountId(1L)).thenReturn(Optional.of(mine));
+
+        clubService.leaveClub(1L);
+
+        verify(clubMembershipRepository).delete(mine);
+        verify(clubRepository, never()).delete(any());
+    }
+
+    // Caso: stesso nome scritto in un altro modo → 409, nessun salvataggio
+    @Test
+    void createClub_sameNameWithAcronym_conflict() {
+        when(accountRepository.findById(1L)).thenReturn(Optional.of(new Account()));
+        when(clubMembershipRepository.findByAccountId(1L)).thenReturn(Optional.empty());
+        when(clubRepository.existsByNameKey("pongistica messina|messina")).thenReturn(true);
+        CreateClubRequestDTO request = new CreateClubRequestDTO();
+        request.setName("A.S.D. Pongistica-Messina");
+        request.setCity("Messina");
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> clubService.createClub(1L, request));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(clubRepository, never()).saveAndFlush(any());
+    }
+
+    // helper: un'appartenenza finta, ogni volta con un account diverso
+    private ClubMembership getMembershipMock(ClubRole role, MembershipStatus status) {
+        ClubMembership membership = new ClubMembership();
+        membership.setAccount(new Account());
+        membership.setClub(new Club());
+        membership.setRole(role);
+        membership.setStatus(status);
+        return membership;
+    }
+}
