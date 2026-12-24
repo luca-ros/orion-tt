@@ -465,6 +465,9 @@ public class MatchService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many sets");
             }
             UpdateSetRequestDTO s = newSets.get(i);
+            if (s == null) {                   // es. "sets": [null]
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid score");
+            }
             validateSetScore(s.getPlayer1Points(), s.getPlayer2Points());   // 400 se non valido
             if (s.getPlayer1Points() > s.getPlayer2Points()) won1++;
             else won2++;

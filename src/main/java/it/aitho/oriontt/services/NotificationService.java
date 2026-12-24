@@ -149,7 +149,8 @@ public class NotificationService {
         Notification notification = new Notification();
         notification.setAccount(account);
         notification.setType(type);
-        notification.setMessage(message);
+        // la colonna ha 255 caratteri: con nomi lunghissimi il testo si accorcia, invece di far fallire la partita
+        notification.setMessage(message.length() > 255 ? message.substring(0, 252) + "..." : message);
         notification.setReferenceId(referenceId);
         notification.setCreatedAt(LocalDateTime.now());
         // readAt resta null = ancora da fare

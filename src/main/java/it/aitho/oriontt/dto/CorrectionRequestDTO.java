@@ -2,6 +2,8 @@ package it.aitho.oriontt.dto;
 
 import it.aitho.oriontt.entities.CloseReason;
 import it.aitho.oriontt.entities.CorrectionType;
+import jakarta.validation.constraints.Size;
+
 import java.util.List;
 
 // Body della correzione admin
@@ -10,6 +12,7 @@ public class CorrectionRequestDTO {
     private List<UpdateSetRequestDTO> sets;      // solo SETS: tutti i set in ordine (1°, 2°, 3°…)
     private Long winnerId;                       // solo WINNER
     private CloseReason closeReason;             // solo WINNER: RETIRED o WALKOVER
+    @Size(max = 500)                             // come la colonna nel DB
     private String reason;                       // SEMPRE obbligatorio: perché si corregge
 
     public CorrectionType getType() {

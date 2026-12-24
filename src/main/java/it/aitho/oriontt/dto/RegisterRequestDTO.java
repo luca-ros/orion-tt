@@ -8,6 +8,7 @@ public class RegisterRequestDTO {
     // controllati da @Valid nel Controller: se non validi → 400, prima di arrivare al Service
     @NotBlank
     @Email
+    @Size(max = 255)                 // come la colonna nel DB
     private String email;            // obbligatoria, con formato valido
 
     @NotBlank

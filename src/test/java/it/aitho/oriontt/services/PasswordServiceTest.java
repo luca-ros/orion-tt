@@ -49,6 +49,18 @@ class PasswordServiceTest {
                 passwordEncoder, linkTokenService, emailService, authService, notificationService);
     }
 
+    // Caso: 72 lettere accentate = 144 byte → 400, invece dell'errore di BCrypt (500)
+    @Test
+    void activate_passwordOver72Bytes_badRequest() {
+        Account account = pendingAccount();
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> passwordService.activate(account, "è".repeat(72)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verify(accountRepository, never()).save(any());
+    }
+
     // Caso: link valido → account attivo, Player creato, link spento
     @Test
     void setPassword_validLink_activatesAccount() {

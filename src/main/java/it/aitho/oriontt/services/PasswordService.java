@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 
 // La password la sceglie l'utente da un link personale: stessa strada per iscrizione e recupero
@@ -102,6 +103,12 @@ public class PasswordService {
     // lo usa anche InvitationService quando l'invitato crea l'account
     @Transactional
     public void activate(Account account, String password) {
+
+        // 400 se supera i 72 byte di BCrypt: @Size conta i caratteri, ma una lettera accentata vale 2 byte
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password too long");
+        }
+
         account.setPasswordHash(passwordEncoder.encode(password));   // nel DB va SOLO l'hash
         if (account.getStatus() == AccountStatus.PENDING) {
             account.setStatus(AccountStatus.APPROVED);

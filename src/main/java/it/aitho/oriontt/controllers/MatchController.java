@@ -108,7 +108,7 @@ public class MatchController {
     @PatchMapping("/{id}/correction")
     public MatchDTO correctMatch(@PathVariable Long id,
                                  @AuthenticationPrincipal Jwt jwt,
-                                 @RequestBody CorrectionRequestDTO request) {
+                                 @Valid @RequestBody CorrectionRequestDTO request) {
         Long accountId = Long.valueOf(jwt.getSubject());
         boolean isAdmin = "ADMIN".equals(jwt.getClaimAsString("role"));
         return MatchDTO.from(matchService.correctMatch(id, accountId, request, isAdmin));
