@@ -3,7 +3,7 @@ package it.aitho.oriontt.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-// DTO di richiesta: solo quello che scrive l'utente
+// DTO di richiesta per creare e modificare un club: solo quello che scrive l'utente
 public class CreateClubRequestDTO {
 
     @NotBlank                 // null, vuoto o solo spazi → 400

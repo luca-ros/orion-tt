@@ -91,14 +91,62 @@ class ClubServiceTest {
         when(accountRepository.findById(1L)).thenReturn(Optional.of(new Account()));
         when(clubMembershipRepository.findByAccountId(1L)).thenReturn(Optional.empty());
         when(clubRepository.existsByNameKey("pongistica messina|messina")).thenReturn(true);
-        CreateClubRequestDTO request = new CreateClubRequestDTO();
-        request.setName("A.S.D. Pongistica-Messina");
-        request.setCity("Messina");
+        CreateClubRequestDTO request = getRequestMock("A.S.D. Pongistica-Messina", "Messina");
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> clubService.createClub(1L, request));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         verify(clubRepository, never()).saveAndFlush(any());
+    }
+
+    // Caso: l'admin corregge il nome e nessun altro club ce l'ha → salvato
+    @Test
+    void updateMyClub_freeName_savesClub() {
+        ClubMembership admin = getMembershipMock(ClubRole.ADMIN, MembershipStatus.APPROVED);
+        when(clubAccessService.requireClubAdmin(1L)).thenReturn(admin);
+        when(clubRepository.existsByNameKey("pongistica messina special|messina")).thenReturn(false);
+        when(clubRepository.saveAndFlush(any(Club.class))).thenAnswer(call -> call.getArgument(0));
+
+        clubService.updateMyClub(1L, getRequestMock("Pongistica Messina Special", "Messina"));
+
+        assertEquals("Pongistica Messina Special", admin.getClub().getName());
+        assertEquals("pongistica messina special|messina", admin.getClub().getNameKey());
+    }
+
+    // Caso: il nome nuovo è già di un altro club → 409, il club non cambia
+    @Test
+    void updateMyClub_nameOfAnotherClub_conflict() {
+        ClubMembership admin = getMembershipMock(ClubRole.ADMIN, MembershipStatus.APPROVED);
+        when(clubAccessService.requireClubAdmin(1L)).thenReturn(admin);
+        when(clubRepository.existsByNameKey("astra|messina")).thenReturn(true);
+        CreateClubRequestDTO request = getRequestMock("A.S.D. Astra", "Messina");
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> clubService.updateMyClub(1L, request));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(clubRepository, never()).saveAndFlush(any());
+    }
+
+    // Caso: cambia solo la scrittura del proprio nome (stesso nome pulito) → non è un doppione di sé stesso
+    @Test
+    void updateMyClub_sameCleanName_savesClub() {
+        ClubMembership admin = getMembershipMock(ClubRole.ADMIN, MembershipStatus.APPROVED);
+        admin.getClub().setNameKey("astra|messina");
+        when(clubAccessService.requireClubAdmin(1L)).thenReturn(admin);
+        when(clubRepository.saveAndFlush(any(Club.class))).thenAnswer(call -> call.getArgument(0));
+
+        clubService.updateMyClub(1L, getRequestMock("A.S.D. Astra", "Messina"));
+
+        assertEquals("A.S.D. Astra", admin.getClub().getName());
+        verify(clubRepository, never()).existsByNameKey(any());
+    }
+
+    // helper: i dati scritti dall'utente nel form
+    private CreateClubRequestDTO getRequestMock(String name, String city) {
+        CreateClubRequestDTO request = new CreateClubRequestDTO();
+        request.setName(name);
+        request.setCity(city);
+        return request;
     }
 
     // helper: un'appartenenza finta, ogni volta con un account diverso

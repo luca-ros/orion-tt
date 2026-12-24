@@ -51,6 +51,15 @@ public class ClubController {
         return clubService.createClub(accountId, request);
     }
 
+    // PUT /api/clubs/me → l'admin modifica il suo club
+    // PUT e non PATCH: si mandano sempre tutti i dati del club
+    @PutMapping("/me")
+    public ClubDTO updateMyClub(@AuthenticationPrincipal Jwt jwt,
+                                @Valid @RequestBody CreateClubRequestDTO request) {
+        Long accountId = Long.valueOf(jwt.getSubject());   // CHI: dal token, e da lì si ricava il club
+        return clubService.updateMyClub(accountId, request);
+    }
+
     // POST /api/clubs/1/memberships → chiedo di entrare nel club 1
     @PostMapping("/{id}/memberships")
     @ResponseStatus(HttpStatus.CREATED)

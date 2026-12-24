@@ -78,21 +78,24 @@ public class ClubService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Club already exists");
         }
 
-        Club club = new Club();
-        club.setName(request.getName().trim());
-        club.setCity(request.getCity().trim());
-        club.setAddress(request.getAddress());
-        club.setNameKey(nameKey);
-        try {
-            clubRepository.saveAndFlush(club);   // INSERT subito: da qui club ha il suo id
-        } catch (DataIntegrityViolationException e) {
-            // due richieste uguali nello stesso istante: la seconda la ferma il vincolo UNIQUE
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Club already exists");
-        }
+        Club club = saveClub(new Club(), request, nameKey);   // INSERT: da qui club ha il suo id
 
         // chi crea il club lo gestisce ed è dentro subito
         saveMembership(account, club, ClubRole.ADMIN, MembershipStatus.APPROVED);
         return toDTO(club);
+    }
+
+    // PUT /api/clubs/me → l'admin corregge nome, città e indirizzo del SUO club
+    @Transactional
+    public ClubDTO updateMyClub(Long accountId, CreateClubRequestDTO request) {
+        Club club = clubAccessService.requireClubAdmin(accountId).getClub();   // 403 se non è admin
+
+        // stesso controllo della creazione, ma solo se il nome pulito cambia: altrimenti troverebbe sé stesso
+        String nameKey = ClubName.key(request.getName(), request.getCity());
+        if (!nameKey.equals(club.getNameKey()) && clubRepository.existsByNameKey(nameKey)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Club already exists");
+        }
+        return toDTO(saveClub(club, request, nameKey));   // ha già un id → UPDATE
     }
 
     // POST /api/clubs/{id}/memberships → chiede di entrare: decide l'admin del club
@@ -249,6 +252,20 @@ public class ClubService {
                 && mine.getClub().getId().equals(clubId);   // Long: si confronta con equals, non con ==
         if (!isAdmin) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the club admin can do this");
+        }
+    }
+
+    // copia i dati della richiesta nel club e lo salva: lo usano creazione e modifica
+    private Club saveClub(Club club, CreateClubRequestDTO request, String nameKey) {
+        club.setName(request.getName().trim());
+        club.setCity(request.getCity().trim());
+        club.setAddress(request.getAddress());
+        club.setNameKey(nameKey);
+        try {
+            return clubRepository.saveAndFlush(club);   // scrive subito, così un doppione si scopre qui
+        } catch (DataIntegrityViolationException e) {
+            // due richieste uguali nello stesso istante: la seconda la ferma il vincolo UNIQUE
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Club already exists");
         }
     }
 
