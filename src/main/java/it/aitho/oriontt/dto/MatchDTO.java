@@ -33,11 +33,15 @@ public class MatchDTO {
     private MatchPlayerDTO disputedBy;  // chi ha rifiutato il risultato · null se mai contestata
     private CloseReason closeReason;    // NORMAL · RETIRED · WALKOVER · null se non ancora chiusa
 
+    // annullamento: serve al frontend per mostrare il pulsante anche a chi ha creato la partita
+    private MatchPlayerDTO createdBy;   // null nelle partite vecchie
+
     public MatchDTO(Long id, MatchStatus status, Date plannedDate, LocalDateTime finishedAt,
                     MatchPlayerDTO player1, MatchPlayerDTO player2, MatchPlayerDTO winner,
                     List<MatchSetDTO> sets,
                     MatchPlayerDTO closedBy, boolean player1Confirmed, boolean player2Confirmed,
-                    boolean escalatedToAdmin, MatchPlayerDTO disputedBy, CloseReason closeReason) {
+                    boolean escalatedToAdmin, MatchPlayerDTO disputedBy, CloseReason closeReason,
+                    MatchPlayerDTO createdBy) {
         this.id = id;
         this.status = status;
         this.plannedDate = plannedDate;
@@ -52,6 +56,7 @@ public class MatchDTO {
         this.escalatedToAdmin = escalatedToAdmin;
         this.disputedBy = disputedBy;
         this.closeReason = closeReason;
+        this.createdBy = createdBy;
     }   // ← qui si CHIUDE il costruttore
 
     // Converte Match (Entity) → MatchDTO
@@ -80,7 +85,8 @@ public class MatchDTO {
                 match.isPlayer2Confirmed(),
                 match.isEscalatedToAdmin(),                //  chi decide la contestazione
                 MatchPlayerDTO.from(match.getDisputedBy()),//  chi ha rifiutato (null se mai contestata)
-                match.getCloseReason()                     //  come si è chiusa
+                match.getCloseReason(),                    //  come si è chiusa
+                MatchPlayerDTO.from(match.getCreatedBy())  //  chi l'ha creata (null nelle partite vecchie)
         );
     }
 
@@ -99,4 +105,5 @@ public class MatchDTO {
     public boolean isEscalatedToAdmin() { return escalatedToAdmin; }
     public MatchPlayerDTO getDisputedBy() { return disputedBy; }
     public CloseReason getCloseReason() { return closeReason; }
+    public MatchPlayerDTO getCreatedBy() { return createdBy; }
 }

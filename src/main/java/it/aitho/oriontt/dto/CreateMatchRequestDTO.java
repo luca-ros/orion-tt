@@ -13,6 +13,7 @@ public class CreateMatchRequestDTO {
     @NotNull
     private Long player2Id;
 
+    @NotNull
     private Date plannedDate;
 
 

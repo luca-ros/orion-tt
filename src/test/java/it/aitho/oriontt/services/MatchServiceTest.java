@@ -1,5 +1,6 @@
 package it.aitho.oriontt.services;
 
+import it.aitho.oriontt.dto.CreateMatchRequestDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.entities.MatchSet;
@@ -9,12 +10,20 @@ import it.aitho.oriontt.repositories.MatchRepository;
 import it.aitho.oriontt.repositories.MatchSetRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Date;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -498,4 +507,114 @@ class MatchServiceTest {
         verify(notificationService, never()).notifyMatchDisputed(any());
     }
 
+    // ===== cancelMatch =====
+
+    // Helper: partita tra player 1 e player 2, creata da player 3 (arbitro), nello stato indicato
+    private Match getMatchToCancelMock(MatchStatus status) {
+        Match match = getMatchMock();
+        match.setStatus(status);
+        match.setPlayer1(getPlayerMock(1L));
+        match.setPlayer2(getPlayerMock(2L));
+        match.setCreatedBy(getPlayerMock(3L));
+        return match;
+    }
+
+    // Caso: annulla player1, player2 o chi l'ha creata (3), da iniziare o in corso → CANCELLED
+    @ParameterizedTest
+    @CsvSource({"1,SCHEDULED", "2,SCHEDULED", "3,SCHEDULED", "1,IN_PROGRESS", "2,IN_PROGRESS", "3,IN_PROGRESS"})
+    void cancelMatch_byPlayerOrCreator_setsCancelled(Long playerId, MatchStatus status) {
+        // Arrange
+        Match match = getMatchToCancelMock(status);
+        when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(getPlayerMock(playerId));
+        when(matchRepository.save(match)).thenReturn(match);
+
+        // Act
+        Match result = matchService.cancelMatch(1L, ACCOUNT_ID);
+
+        // Assert
+        assertEquals(MatchStatus.CANCELLED, result.getStatus());
+        assertNull(result.getWinner());
+    }
+
+    // Caso: un altro giocatore del club (4) → 403, la partita non cambia
+    @Test
+    void cancelMatch_byOtherPlayer_throwsForbidden() {
+        Match match = getMatchToCancelMock(MatchStatus.IN_PROGRESS);
+        when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(getPlayerMock(4L));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> matchService.cancelMatch(1L, ACCOUNT_ID));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertEquals(MatchStatus.IN_PROGRESS, match.getStatus());
+        verify(matchRepository, never()).save(any());
+    }
+
+    // Caso: partita vecchia, senza creatore → 403 per gli altri, non un 500
+    @Test
+    void cancelMatch_withoutCreator_throwsForbidden() {
+        Match match = getMatchToCancelMock(MatchStatus.SCHEDULED);
+        match.setCreatedBy(null);
+        when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(getPlayerMock(4L));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> matchService.cancelMatch(1L, ACCOUNT_ID));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+    }
+
+    // Caso: partita già chiusa → 409, anche se a chiederlo è un giocatore
+    @ParameterizedTest
+    @EnumSource(value = MatchStatus.class, names = {"PENDING_CONFIRMATION", "DISPUTED", "FINISHED", "CANCELLED"})
+    void cancelMatch_whenClosed_throwsConflict(MatchStatus status) {
+        Match match = getMatchToCancelMock(status);
+        when(matchRepository.findById(1L)).thenReturn(Optional.of(match));
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(getPlayerMock(1L));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> matchService.cancelMatch(1L, ACCOUNT_ID));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        verify(matchRepository, never()).save(any());
+    }
+
+    // ===== createMatch: data =====
+
+    // Helper: richiesta di partita giocata N giorni fa (negativo = nei prossimi giorni)
+    private CreateMatchRequestDTO getRequestMock(int daysAgo) {
+        ZoneId rome = ZoneId.of("Europe/Rome");
+        Date date = Date.from(LocalDate.now(rome).minusDays(daysAgo).atTime(12, 0).atZone(rome).toInstant());
+        return new CreateMatchRequestDTO(1L, 2L, date);
+    }
+
+    // Caso: domani (-1) oppure 8 giorni fa → 400
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 8})
+    void createMatch_dateOutOfRange_throwsBadRequest(int daysAgo) {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> matchService.createMatch(getRequestMock(daysAgo), ACCOUNT_ID));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(matchRepository, never()).save(any());
+    }
+
+    // Caso: oggi (0) e 7 giorni fa, i due limiti compresi → partita salvata con chi l'ha creata
+    @ParameterizedTest
+    @ValueSource(ints = {0, 7})
+    void createMatch_dateInRange_savesCreator(int daysAgo) {
+        Player creator = getPlayerMock(3L);
+        when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(creator);
+        when(matchRepository.save(any(Match.class))).thenAnswer(call -> call.getArgument(0));
+
+        matchService.createMatch(getRequestMock(daysAgo), ACCOUNT_ID);
+
+        // ArgumentCaptor: cattura la partita passata a save, così ne controllo i campi
+        ArgumentCaptor<Match> saved = ArgumentCaptor.forClass(Match.class);
+        verify(matchRepository).save(saved.capture());
+        assertEquals(creator, saved.getValue().getCreatedBy());
+        assertEquals(MatchStatus.SCHEDULED, saved.getValue().getStatus());
+    }
 }

@@ -57,14 +57,24 @@ public class MatchController {
 
     // POST /api/matches → crea una partita SCHEDULED, restituisce il suo id
     @PostMapping
-    public Long createMatch(@Valid @RequestBody CreateMatchRequestDTO request) {
-        return matchService.createMatch(request);   // invariato: restituisce solo l'id
+    public Long createMatch(@Valid @RequestBody CreateMatchRequestDTO request,
+                            @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());
+
+        return matchService.createMatch(request, accountId);
     }
 
     // POST /api/matches/6/start → AVVIO PARTITA: la mette IN_PROGRESS e crea il primo set vuoto
     @PostMapping("/{id}/start")
     public MatchDTO startMatch(@PathVariable Long id) {
         return MatchDTO.from(matchService.startMatch(id));
+    }
+
+    // PATCH /api/matches/6/cancel → annulla una partita da iniziare o in corso (niente Body)
+    @PatchMapping("/{id}/cancel")
+    public MatchDTO cancelMatch(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.valueOf(jwt.getSubject());   // id dell'account dal token
+        return MatchDTO.from(matchService.cancelMatch(id, accountId));
     }
 
     // PATCH /api/matches/6/sets/1  con Body { "player1Points": 11, "player2Points": 7 }

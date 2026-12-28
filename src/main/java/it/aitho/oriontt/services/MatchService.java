@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
@@ -62,11 +64,29 @@ public class MatchService {
         return match;
     }
 
-    public Long createMatch(CreateMatchRequestDTO request) {
+    public Long createMatch(CreateMatchRequestDTO request, Long accountId) {
         if (request.getPlayer1Id().equals(request.getPlayer2Id())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Players must be different");
 
         }
+
+        // Fuso orario italiano: il server potrebbe usarne un altro
+        ZoneId rome = ZoneId.of("Europe/Rome");   // import java.time.ZoneId
+
+        // oggi, solo il giorno (senza ora)          import java.time.LocalDate
+        LocalDate today = LocalDate.now(rome);
+
+        // la data arrivata dal Body, convertita da Date a LocalDate
+        LocalDate matchDay = request.getPlannedDate().toInstant().atZone(rome).toLocalDate();
+
+        // || = basta UNA delle due condizioni vera per bloccare la partita
+        // isAfter(today)                → data dopo oggi
+        // isBefore(today.minusDays(7))  → data più vecchia di 7 giorni
+
+        if (matchDay.isAfter(today) || matchDay.isBefore(today.minusDays(7))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Match date not allowed");
+        }
+
         // 404 se uno dei due player non esiste (controllo dentro PlayerService)
         Player player1 = playerService.getPlayerOrThrow(request.getPlayer1Id());
         Player player2 = playerService.getPlayerOrThrow(request.getPlayer2Id());
@@ -81,6 +101,7 @@ public class MatchService {
         match.setPlayer2(player2);
         match.setPlannedDate(request.getPlannedDate());
         match.setStatus(MatchStatus.SCHEDULED);
+        match.setCreatedBy(playerService.getPlayerByAccountIdOrThrow(accountId));
 
         return matchRepository.save(match).getId();
     }
@@ -111,6 +132,38 @@ public class MatchService {
         // blocco 4: UPDATE dello status → IN_PROGRESS
         match.setStatus(MatchStatus.IN_PROGRESS);
         // save con l'id già presente = UPDATE (non crea una nuova riga)
+        return matchRepository.save(match);
+    }
+
+    // ANNULLA PARTITA: PATCH /api/matches/{id}/cancel
+// solo se da iniziare o in corso → CANCELLED, senza vincitore (resta nel DB)
+    @Transactional
+    public Match cancelMatch(Long id, Long accountId) {
+
+        // blocco 1: 400 / 404 sulla partita
+        Match match = getMatchById(id);
+
+        // blocco 2: chi sta annullando? 403 se l'account non ha un player
+        Player player = playerService.getPlayerByAccountIdOrThrow(accountId);
+
+        // blocco 3: 409 se non è né da iniziare né in corso
+        // && = blocco solo se sono vere TUTTE E DUE (non è l'una E non è l'altra)
+        if (match.getStatus() != MatchStatus.SCHEDULED && match.getStatus() != MatchStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match cannot be cancelled");
+        }
+
+        // blocco 4: 403 se non è player1, né player2, né chi l'ha creata
+        boolean isPlayer1 = player.getId().equals(match.getPlayer1().getId());
+        boolean isPlayer2 = player.getId().equals(match.getPlayer2().getId());
+        // createdBy è null nelle partite vecchie: senza il primo controllo → NullPointerException
+        boolean isCreator = match.getCreatedBy() != null
+                && player.getId().equals(match.getCreatedBy().getId());
+        if (!isPlayer1 && !isPlayer2 && !isCreator) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the players or the creator can cancel");
+        }
+
+        // blocco 5: UPDATE dello status
+        match.setStatus(MatchStatus.CANCELLED);
         return matchRepository.save(match);
     }
 

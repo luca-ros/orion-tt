@@ -53,6 +53,11 @@ public class Match {
     @JoinColumn(name = "closed_by_player_id")
     private Player closedBy;
 
+    @ManyToOne
+    @JoinColumn(name = "created_by_player_id")
+    private Player createdBy;
+
+
     // conferma del risultato da parte di player1 (true = ha confermato)
     @Column(name = "player_1_confirmed")
     private boolean player1Confirmed;
@@ -167,6 +172,14 @@ public class Match {
 
     public void setClosedBy(Player closedBy) {
         this.closedBy = closedBy;
+    }
+
+    public Player getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(Player createdBy) {
+        this.createdBy = createdBy;
     }
 
     // per i boolean il getter si chiama "is...", non "get..."
