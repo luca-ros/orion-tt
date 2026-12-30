@@ -111,6 +111,50 @@ class InvitationServiceTest {
         verifyNoInteractions(passwordService);
     }
 
+    // Caso: invito trovato dall'email, senza link → membro approvato subito, invito usato
+    @Test
+    void acceptReceived_ownInvitation_joinsClub() {
+        ClubInvitation invitation = invitationFor("marco@example.com");
+        when(accountRepository.findById(5L)).thenReturn(Optional.of(accountWithEmail("marco@example.com")));
+        when(invitationRepository.findById(9L)).thenReturn(Optional.of(invitation));
+        when(clubMembershipRepository.findByAccountId(any())).thenReturn(Optional.empty());
+
+        invitationService.acceptReceived(5L, 9L);
+
+        ArgumentCaptor<ClubMembership> saved = ArgumentCaptor.forClass(ClubMembership.class);
+        verify(clubMembershipRepository).save(saved.capture());
+        assertEquals(MembershipStatus.APPROVED, saved.getValue().getStatus());
+        assertNotNull(invitation.getAcceptedAt());
+    }
+
+    // Caso: id dell'invito di un'altra persona → 404 e nessuno entra
+    @Test
+    void acceptReceived_otherEmail_throwsNotFound() {
+        when(accountRepository.findById(5L)).thenReturn(Optional.of(accountWithEmail("altro@example.com")));
+        when(invitationRepository.findById(9L)).thenReturn(Optional.of(invitationFor("marco@example.com")));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> invitationService.acceptReceived(5L, 9L));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(clubMembershipRepository, never()).save(any());
+    }
+
+    // Caso: invito scaduto → 404 e nessuno entra
+    @Test
+    void acceptReceived_expired_throwsNotFound() {
+        ClubInvitation expired = invitationFor("marco@example.com");
+        expired.setExpiresAt(LocalDateTime.now().minusMinutes(1));
+        when(accountRepository.findById(5L)).thenReturn(Optional.of(accountWithEmail("marco@example.com")));
+        when(invitationRepository.findById(9L)).thenReturn(Optional.of(expired));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> invitationService.acceptReceived(5L, 9L));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(clubMembershipRepository, never()).save(any());
+    }
+
     private ClubInvitation invitationFor(String email) {
         ClubInvitation invitation = new ClubInvitation();
         invitation.setClub(new Club());

@@ -58,6 +58,19 @@ public class InvitationController {
         invitationService.accept(token, Long.valueOf(jwt.getSubject()));
     }
 
+    // GET /api/invitations → gli inviti che aspettano l'utente loggato, riconosciuti dalla sua email
+    @GetMapping("/invitations")
+    public List<MyInvitationDTO> getReceived(@AuthenticationPrincipal Jwt jwt) {
+        return invitationService.getReceived(Long.valueOf(jwt.getSubject()));
+    }
+
+    // POST /api/invitations/received/5/accept → accetta senza passare dal link
+    @PostMapping("/invitations/received/{id}/accept")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void acceptReceived(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        invitationService.acceptReceived(Long.valueOf(jwt.getSubject()), id);
+    }
+
     // POST /api/invitations/{token}/register → pubblico: crea l'account e risponde come il login
     @PostMapping("/invitations/{token}/register")
     public LoginResponseDTO register(@PathVariable String token,

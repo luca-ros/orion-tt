@@ -4,6 +4,7 @@ import it.aitho.oriontt.dto.ClubInvitationDTO;
 import it.aitho.oriontt.dto.InvitationPreviewDTO;
 import it.aitho.oriontt.dto.InvitationRegisterRequestDTO;
 import it.aitho.oriontt.dto.LoginResponseDTO;
+import it.aitho.oriontt.dto.MyInvitationDTO;
 import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.ClubInvitationRepository;
@@ -131,13 +132,38 @@ public class InvitationService {
     @Transactional
     public void accept(String token, Long accountId) {
         ClubInvitation invitation = findValid(token);
-        Account account = accountRepository.findById(accountId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+        Account account = findAccount(accountId);
 
         // 403 se il link è stato inoltrato a qualcun altro
         if (!account.getEmail().equalsIgnoreCase(invitation.getEmail())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invitation for another email");
         }
+        join(account, invitation);
+    }
+
+    // GET /api/invitations → gli inviti ancora validi per l'email dell'utente loggato
+    // l'email è sua di sicuro: per attivare l'account ha aperto un link arrivato lì
+    public List<MyInvitationDTO> getReceived(Long accountId) {
+        String email = findAccount(accountId).getEmail().toLowerCase();   // negli inviti è salvata in minuscolo
+        List<MyInvitationDTO> result = new ArrayList<>();
+        for (ClubInvitation i : invitationRepository
+                .findByEmailAndAcceptedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(email, LocalDateTime.now())) {
+            result.add(new MyInvitationDTO(i.getId(), i.getClub().getName(), i.getClub().getCity(),
+                    fullName(i.getInvitedBy())));
+        }
+        return result;
+    }
+
+    // POST /api/invitations/received/{id}/accept → entra nel club senza passare dal link
+    @Transactional
+    public void acceptReceived(Long accountId, Long invitationId) {
+        Account account = findAccount(accountId);
+
+        // 404 anche se l'invito è di un'altra persona: l'id si può indovinare, non deve dire se esiste
+        ClubInvitation invitation = invitationRepository.findById(invitationId)
+                .filter(i -> i.getEmail().equalsIgnoreCase(account.getEmail()))
+                .filter(this::isOpen)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not valid or expired"));
         join(account, invitation);
     }
 
@@ -177,8 +203,18 @@ public class InvitationService {
     // 404 se il link non esiste, è già stato usato, annullato o scaduto (stesso messaggio per tutti)
     private ClubInvitation findValid(String token) {
         return invitationRepository.findByTokenHash(linkTokenService.hash(token))
-                .filter(i -> i.getAcceptedAt() == null && i.getExpiresAt().isAfter(LocalDateTime.now()))
+                .filter(this::isOpen)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not valid or expired"));
+    }
+
+    // non ancora usato e non scaduto
+    private boolean isOpen(ClubInvitation invitation) {
+        return invitation.getAcceptedAt() == null && invitation.getExpiresAt().isAfter(LocalDateTime.now());
+    }
+
+    private Account findAccount(Long accountId) {
+        return accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
     }
 
     private void join(Account account, ClubInvitation invitation) {
