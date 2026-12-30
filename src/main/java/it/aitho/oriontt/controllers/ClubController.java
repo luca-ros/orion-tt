@@ -25,7 +25,7 @@ public class ClubController {
 
     // GET /api/clubs → elenco dei club, in ordine alfabetico
     @GetMapping
-    public List<ClubDTO> getClubs() {
+    public List<ClubListItemDTO> getClubs() {
         return clubService.getClubs();   // nessuna logica qui: passa tutto al Service
     }
 

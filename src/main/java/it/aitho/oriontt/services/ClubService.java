@@ -4,6 +4,7 @@ import it.aitho.oriontt.dto.*;
 import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.ClubInvitationRepository;
+import it.aitho.oriontt.repositories.ClubMemberCount;
 import it.aitho.oriontt.repositories.ClubMembershipRepository;
 import it.aitho.oriontt.repositories.ClubRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -14,7 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ClubService {
@@ -38,11 +41,18 @@ public class ClubService {
         this.clubInvitationRepository = clubInvitationRepository;
     }
 
-    // GET /api/clubs → elenco dei club in ordine alfabetico
-    public List<ClubDTO> getClubs() {
-        List<ClubDTO> result = new ArrayList<>();
+    // GET /api/clubs → elenco dei club in ordine alfabetico, ognuno col numero dei membri
+    public List<ClubListItemDTO> getClubs() {
+        // 2 query in tutto: una per i conteggi, una per i club
+        Map<Long, Long> membersByClub = new HashMap<>();   // id del club → quanti membri
+        for (ClubMemberCount count : clubMembershipRepository.countMembersByClub(MembershipStatus.APPROVED)) {
+            membersByClub.put(count.getClubId(), count.getMembers());
+        }
+
+        List<ClubListItemDTO> result = new ArrayList<>();
         for (Club club : clubRepository.findAllByOrderByNameAsc()) {
-            result.add(toDTO(club));   // Entity → DTO
+            result.add(new ClubListItemDTO(club.getId(), club.getName(), club.getCity(), club.getAddress(),
+                    membersByClub.getOrDefault(club.getId(), 0L)));   // nessuna riga = 0 membri
         }
         return result;
     }

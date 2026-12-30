@@ -1,9 +1,11 @@
 package it.aitho.oriontt.services;
 
+import it.aitho.oriontt.dto.ClubListItemDTO;
 import it.aitho.oriontt.dto.CreateClubRequestDTO;
 import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.ClubInvitationRepository;
+import it.aitho.oriontt.repositories.ClubMemberCount;
 import it.aitho.oriontt.repositories.ClubMembershipRepository;
 import it.aitho.oriontt.repositories.ClubRepository;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,25 @@ class ClubServiceTest {
 
     @InjectMocks
     private ClubService clubService;
+
+    // Caso: elenco dei club → ognuno col suo numero di membri, 0 se non compare nel conteggio
+    @Test
+    void getClubs_returnsMemberCountForEachClub() {
+        Club full = mock(Club.class);    // Club non ha setId: l'id lo dà il DB, qui lo fingo
+        Club empty = mock(Club.class);
+        when(full.getId()).thenReturn(1L);
+        when(empty.getId()).thenReturn(2L);
+        ClubMemberCount count = mock(ClubMemberCount.class);
+        when(count.getClubId()).thenReturn(1L);
+        when(count.getMembers()).thenReturn(13L);
+        when(clubRepository.findAllByOrderByNameAsc()).thenReturn(List.of(full, empty));
+        when(clubMembershipRepository.countMembersByClub(MembershipStatus.APPROVED)).thenReturn(List.of(count));
+
+        List<ClubListItemDTO> clubs = clubService.getClubs();
+
+        assertEquals(13L, clubs.get(0).getMembers());
+        assertEquals(0L, clubs.get(1).getMembers());
+    }
 
     // Caso: unico membro → il club si chiude, chi era in attesa viene avvisato
     @Test
