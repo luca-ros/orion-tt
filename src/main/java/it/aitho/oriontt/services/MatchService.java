@@ -14,14 +14,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
 public class MatchService {
 
+    private static final int REMINDER_HOURS = 20;         // promemoria: 4 ore prima della conferma automatica
     private static final int AUTO_CONFIRM_HOURS = 24;     // conferme: dopo 24h → FINISHED
     private static final int REFEREE_HOURS = 12;          // arbitro: dopo 12h → decide l'admin
     private final MatchRepository matchRepository;
@@ -612,7 +615,41 @@ public class MatchService {
             notificationService.notifyMatchDisputed(match);
         }
 
+        // C · dopo 20h senza risposta → un promemoria, uno solo, a chi non ha ancora confermato
+        List<Match> toRemind = new ArrayList<>();
+        for (Match match : matchRepository.findByStatusAndReminderSentAtIsNullAndFinishedAtBefore(
+                MatchStatus.PENDING_CONFIRMATION, now.minusHours(REMINDER_HOURS))) {
+            LocalDateTime deadline = match.getFinishedAt().plusHours(AUTO_CONFIRM_HOURS);
+            // già scaduta (la chiude il punto A) oppure è notte e si può aspettare il mattino
+            if (!deadline.isAfter(now) || shouldWaitForMorning(now, deadline)) {
+                continue;
+            }
+            long hoursLeft = Math.max(1, Math.round(Duration.between(now, deadline).toMinutes() / 60.0));
+            if (!match.isPlayer1Confirmed()) {
+                notificationService.remindMatchToConfirm(match.getPlayer1(), match, hoursLeft);
+            }
+            if (!match.isPlayer2Confirmed()) {
+                notificationService.remindMatchToConfirm(match.getPlayer2(), match, hoursLeft);
+            }
+            match.setReminderSentAt(now);
+            toRemind.add(match);
+        }
+
         matchRepository.saveAll(toConfirm);      // UPDATE di tutte le partite cambiate
         matchRepository.saveAll(toEscalate);
+        matchRepository.saveAll(toRemind);
+    }
+
+    // tra le 22 e le 8 il promemoria aspetta le 8, ma solo se a quell'ora manca ancora almeno un'ora alla scadenza
+    static boolean shouldWaitForMorning(LocalDateTime now, LocalDateTime deadline) {
+        int hour = now.getHour();
+        if (hour >= 8 && hour < 22) {
+            return false;
+        }
+        LocalDateTime morning = now.toLocalDate().atTime(8, 0);
+        if (hour >= 22) {
+            morning = morning.plusDays(1);
+        }
+        return !morning.plusHours(1).isAfter(deadline);
     }
 }

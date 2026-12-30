@@ -5,6 +5,7 @@ import it.aitho.oriontt.entities.*;
 import it.aitho.oriontt.repositories.AccountRepository;
 import it.aitho.oriontt.repositories.ClubMembershipRepository;
 import it.aitho.oriontt.repositories.NotificationRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,13 +20,16 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final AccountRepository accountRepository;
     private final ClubMembershipRepository clubMembershipRepository;
+    private final ApplicationEventPublisher events;   // annuncia un evento: PushService lo ascolta e scrive ai telefoni
 
     public NotificationService(NotificationRepository notificationRepository,
                                AccountRepository accountRepository,
-                               ClubMembershipRepository clubMembershipRepository) {
+                               ClubMembershipRepository clubMembershipRepository,
+                               ApplicationEventPublisher events) {
         this.notificationRepository = notificationRepository;
         this.accountRepository = accountRepository;
         this.clubMembershipRepository = clubMembershipRepository;
+        this.events = events;
     }
 
     // ===== lettura =====
@@ -64,15 +68,25 @@ public class NotificationService {
     // avvisa UN giocatore che deve confermare il risultato
     public void notifyMatchToConfirm(Player recipient, Match match) {
 
-        // l'avversario è l'altro giocatore della partita
+        String opponent = opponentName(recipient, match);
+        create(recipient.getAccount(), NotificationType.MATCH_TO_CONFIRM,
+                "Conferma il risultato della partita con " + opponent, match.getId());
+
+        // sul telefono c'è anche il risultato: chi non ha mai giocato se ne accorge subito
         boolean isPlayer1 = recipient.getId().equals(match.getPlayer1().getId());
-        Player opponentPlayer = isPlayer1 ? match.getPlayer2() : match.getPlayer1();
-        Account opponent = opponentPlayer.getAccount();   // nome e cognome stanno in Account
+        int mine = isPlayer1 ? match.countSetsWonByPlayer1() : match.countSetsWonByPlayer2();
+        int theirs = isPlayer1 ? match.countSetsWonByPlayer2() : match.countSetsWonByPlayer1();
+        push(recipient.getAccount(), "Risultato da confermare",
+                "Partita con " + opponent + ": hai " + (mine > theirs ? "vinto " : "perso ")
+                        + mine + "–" + theirs + ". È giusto?", matchPath(match), confirmTag(match));
+    }
 
-        String message = "Conferma il risultato della partita con "
-                + opponent.getFirstName() + " " + opponent.getLastName();
-
-        create(recipient.getAccount(), NotificationType.MATCH_TO_CONFIRM, message, match.getId());
+    // promemoria prima della conferma automatica: SOLO sul telefono, nella campanella c'è già la notifica
+    public void remindMatchToConfirm(Player recipient, Match match, long hoursLeft) {
+        push(recipient.getAccount(), "Manca la tua conferma",
+                "Tra circa " + (hoursLeft == 1 ? "un'ora" : hoursLeft + " ore") + " il risultato con "
+                        + opponentName(recipient, match) + " diventa definitivo.",
+                matchPath(match), confirmTag(match));
     }
 
     // avvisa gli admin di QUEL club: c'è una richiesta da approvare
@@ -86,6 +100,7 @@ public class NotificationService {
         for (ClubMembership admin : clubMembershipRepository.findByClubIdAndRole(club.getId(), ClubRole.ADMIN)) {
             // reference_id = id della richiesta: è quello che serve per approvarla
             create(admin.getAccount(), NotificationType.CLUB_JOIN_REQUESTED, message, request.getId());
+            push(admin.getAccount(), "Richiesta per il tuo club", message, "/?notifications", "join-" + request.getId());
         }
     }
 
@@ -95,12 +110,15 @@ public class NotificationService {
         Club club = membership.getClub();
         create(membership.getAccount(), NotificationType.CLUB_JOIN_APPROVED,
                 "Ora fai parte di " + club.getName(), club.getId());
+        push(membership.getAccount(), "Sei nel club", "Ora fai parte di " + club.getName() + ".", "/?club", "club-answer");
     }
 
     // avvisa chi aveva chiesto di entrare: l'admin ha rifiutato (solo informativa)
     public void notifyClubJoinRejected(Account applicant, Club club) {
         create(applicant, NotificationType.CLUB_JOIN_REJECTED,
                 club.getName() + " non ha accettato la tua richiesta", club.getId());
+        push(applicant, "Richiesta non accettata",
+                club.getName() + " non ha accettato la tua richiesta.", "/?club", "club-answer");
     }
 
     // avvisa chi deve decidere su una partita contestata
@@ -115,11 +133,18 @@ public class NotificationService {
             // decide l'admin → una riga per ogni admin dell'app
             for (Account admin : accountRepository.findByRole(AccountRole.ADMIN)) {
                 create(admin, NotificationType.MATCH_DISPUTED, message, match.getId());
+                pushDisputed(admin, a1, a2, match);
             }
         } else {
             // decide l'arbitro terzo = chi ha chiuso la partita
             create(match.getClosedBy().getAccount(), NotificationType.MATCH_DISPUTED, message, match.getId());
+            pushDisputed(match.getClosedBy().getAccount(), a1, a2, match);
         }
+    }
+
+    private void pushDisputed(Account recipient, Account a1, Account a2, Match match) {
+        push(recipient, "Partita contestata", a1.getLastName() + " – " + a2.getLastName()
+                + ": devi decidere tu il risultato.", matchPath(match), "dispute-" + match.getId());
     }
 
     // ===== azione fatta: spengono le notifiche =====
@@ -155,6 +180,27 @@ public class NotificationService {
         notification.setCreatedAt(LocalDateTime.now());
         // readAt resta null = ancora da fare
         notificationRepository.save(notification);   // INSERT
+    }
+
+    // annuncia l'avviso per i telefoni: parte solo se il salvataggio nel DB riesce (vedi PushService)
+    private void push(Account account, String title, String body, String path, String tag) {
+        events.publishEvent(new PushEvent(account.getId(), title, body, path, tag));
+    }
+
+    // nome e cognome dell'altro giocatore della partita (stanno in Account)
+    private String opponentName(Player recipient, Match match) {
+        boolean isPlayer1 = recipient.getId().equals(match.getPlayer1().getId());
+        Account opponent = (isPlayer1 ? match.getPlayer2() : match.getPlayer1()).getAccount();
+        return opponent.getFirstName() + " " + opponent.getLastName();
+    }
+
+    private String matchPath(Match match) {
+        return "/?match=" + match.getId();
+    }
+
+    // stesso tag per richiesta e promemoria: sul telefono ne resta una sola
+    private String confirmTag(Match match) {
+        return "confirm-" + match.getId();
     }
 
     // Entity → DTO: stesso ordine dei parametri del costruttore

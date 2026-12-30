@@ -24,6 +24,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
     // in attesa di conferma, chiuse prima di "limit"
     List<Match> findByStatusAndFinishedAtBefore(MatchStatus status, LocalDateTime limit);
 
+    // in attesa di conferma, chiuse prima di "limit" e senza promemoria già mandato
+    List<Match> findByStatusAndReminderSentAtIsNullAndFinishedAtBefore(MatchStatus status, LocalDateTime limit);
+
     // contestate, ancora all'arbitro, aperte prima di "limit"
     List<Match> findByStatusAndEscalatedToAdminFalseAndDisputedAtBefore(MatchStatus status, LocalDateTime limit);
 }

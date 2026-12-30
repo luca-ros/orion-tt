@@ -22,11 +22,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -616,5 +620,61 @@ class MatchServiceTest {
         verify(matchRepository).save(saved.capture());
         assertEquals(creator, saved.getValue().getCreatedBy());
         assertEquals(MatchStatus.SCHEDULED, saved.getValue().getStatus());
+    }
+
+    // ===== promemoria della conferma =====
+
+    // helper: partita chiusa dal giocatore 1 (ha già confermato), il giocatore 2 deve ancora rispondere
+    private Match getMatchWaitingForPlayer2(LocalDateTime finishedAt) {
+        Player player1 = new Player();
+        player1.setId(1L);
+        Player player2 = new Player();
+        player2.setId(2L);
+        Match match = new Match();
+        match.setId(1L);
+        match.setPlayer1(player1);
+        match.setPlayer2(player2);
+        match.setStatus(MatchStatus.PENDING_CONFIRMATION);
+        match.setFinishedAt(finishedAt);
+        match.setPlayer1Confirmed(true);
+        return match;
+    }
+
+    // Caso: manca meno di un'ora alla conferma automatica → promemoria solo a chi non ha confermato
+    @Test
+    void processExpiredMatches_oneHourLeft_remindsOnlyWhoHasNotConfirmed() {
+        Match match = getMatchWaitingForPlayer2(LocalDateTime.now().minusHours(23).minusMinutes(10));
+        when(matchRepository.findByStatusAndReminderSentAtIsNullAndFinishedAtBefore(
+                eq(MatchStatus.PENDING_CONFIRMATION), any())).thenReturn(List.of(match));
+
+        matchService.processExpiredMatches();
+
+        verify(notificationService).remindMatchToConfirm(match.getPlayer2(), match, 1L);
+        verify(notificationService, never()).remindMatchToConfirm(eq(match.getPlayer1()), any(), anyLong());
+        assertNotNull(match.getReminderSentAt());   // così al giro dopo non ne parte un altro
+    }
+
+    // Caso: 24 ore già passate → la partita si conferma da sola, il promemoria non serve più
+    @Test
+    void processExpiredMatches_alreadyExpired_sendsNoReminder() {
+        Match match = getMatchWaitingForPlayer2(LocalDateTime.now().minusHours(25));
+        when(matchRepository.findByStatusAndReminderSentAtIsNullAndFinishedAtBefore(
+                eq(MatchStatus.PENDING_CONFIRMATION), any())).thenReturn(List.of(match));
+
+        matchService.processExpiredMatches();
+
+        verify(notificationService, never()).remindMatchToConfirm(any(), any(), anyLong());
+    }
+
+    // Caso: di notte si aspettano le 8, ma non se la scadenza arriva prima delle 9
+    @ParameterizedTest
+    @CsvSource({
+            "2026-12-30T15:00, 2026-12-30T19:00, false",   // giorno → subito
+            "2026-12-30T07:00, 2026-12-30T11:00, true",    // mattina presto, c'è tempo → aspetta le 8
+            "2026-12-30T07:00, 2026-12-30T08:30, false",   // scade alle 8:30 → subito
+            "2026-12-30T23:00, 2026-12-31T03:00, false",   // scade di notte → subito
+    })
+    void shouldWaitForMorning(LocalDateTime now, LocalDateTime deadline, boolean expected) {
+        assertEquals(expected, MatchService.shouldWaitForMorning(now, deadline));
     }
 }

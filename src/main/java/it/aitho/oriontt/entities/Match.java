@@ -72,6 +72,10 @@ public class Match {
     @Column(name = "disputed_at")
     private LocalDateTime disputedAt;
 
+    // quando è partito il promemoria della conferma (null = non ancora): se ne manda uno solo
+    @Column(name = "reminder_sent_at")
+    private LocalDateTime reminderSentAt;
+
     // chi deve decidere la contestazione: false = arbitro terzo, true = admin
     @Column(name = "escalated_to_admin")
     private boolean escalatedToAdmin;
@@ -197,6 +201,14 @@ public class Match {
 
     public void setPlayer2Confirmed(boolean player2Confirmed) {
         this.player2Confirmed = player2Confirmed;
+    }
+
+    public LocalDateTime getReminderSentAt() {
+        return reminderSentAt;
+    }
+
+    public void setReminderSentAt(LocalDateTime reminderSentAt) {
+        this.reminderSentAt = reminderSentAt;
     }
 
     public LocalDateTime getDisputedAt() {
