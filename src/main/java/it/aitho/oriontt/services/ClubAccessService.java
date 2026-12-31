@@ -38,16 +38,28 @@ public class ClubAccessService {
         return playerRepository.findByAccountIdIn(visibleAccountIds());
     }
 
-    // le partite in cui gioca almeno uno dei giocatori che vedo
+    // le partite giocate nel mio club, più le mie anche se giocate altrove
     public List<Match> visibleMatches() {
-        List<Long> playerIds = new ArrayList<>();
-        for (Player player : visiblePlayers()) {
-            playerIds.add(player.getId());
+        Long myId = currentAccount.id();
+        Long playerId = playerRepository.findByAccountId(myId).map(Player::getId).orElse(null);   // un admin può non averlo
+        return matchRepository.findByClubOrPlayer(myClubId(), playerId);   // un id null non trova niente
+    }
+
+    // tra queste partite, solo quelle che posso vedere
+    // es. nel profilo di un compagno: non quelle che ha giocato nel suo club di prima
+    public List<Match> onlyVisible(List<Match> matches) {
+        if (currentAccount.isAppAdmin()) {
+            return matches;
         }
-        if (playerIds.isEmpty()) {
-            return List.of();   // admin senza giocatore e senza club: niente da cercare
+        Long myId = currentAccount.id();
+        Long myClubId = myClubId();   // letto una volta sola, non a ogni partita
+        List<Match> result = new ArrayList<>();
+        for (Match match : matches) {
+            if (canSee(match, myId, myClubId)) {
+                result.add(match);
+            }
         }
-        return matchRepository.findByPlayer1IdInOrPlayer2IdIn(playerIds, playerIds);
+        return result;
     }
 
     // ===== controlli su una cosa sola =====
@@ -60,19 +72,9 @@ public class ClubAccessService {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Player of another club");
     }
 
-    // 403 se nella partita non c'è nessun giocatore del mio club
-    // chi l'ha arbitrata può sempre vederla: deve poter decidere una contestazione
+    // 403 se la partita è di un altro club e io non c'entro
     public void checkCanSeeMatch(Match match) {
-        if (currentAccount.isAppAdmin()) {
-            return;
-        }
-        List<Long> accountIds = visibleAccountIds();
-        if (accountIds.contains(match.getPlayer1().getAccount().getId())
-                || accountIds.contains(match.getPlayer2().getAccount().getId())) {
-            return;
-        }
-        Player closedBy = match.getClosedBy();
-        if (closedBy != null && closedBy.getAccount().getId().equals(currentAccount.id())) {
+        if (currentAccount.isAppAdmin() || canSee(match, currentAccount.id(), myClubId())) {
             return;
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Match of another club");
@@ -93,7 +95,28 @@ public class ClubAccessService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the club admin can do this"));
     }
 
+    // il club di un account, da salvare nella partita che crea · null se non ne ha uno
+    public Club clubOf(Long accountId) {
+        return approvedMembership(accountId).map(ClubMembership::getClub).orElse(null);
+    }
+
     // ===== metodi di supporto =====
+
+    // id del mio club · null se non ne ho uno (o la richiesta è in attesa)
+    private Long myClubId() {
+        Club club = clubOf(currentAccount.id());
+        return club == null ? null : club.getId();
+    }
+
+    // vedo una partita se è del mio club, se ci gioco, o se l'ho arbitrata (devo poter decidere una contestazione)
+    private boolean canSee(Match match, Long myId, Long myClubId) {
+        boolean sameClub = match.getClub() != null && match.getClub().getId().equals(myClubId);
+        return sameClub || isMe(match.getPlayer1(), myId) || isMe(match.getPlayer2(), myId) || isMe(match.getClosedBy(), myId);
+    }
+
+    private boolean isMe(Player player, Long myId) {
+        return player != null && player.getAccount().getId().equals(myId);
+    }
 
     // gli account che vedo: sempre me stesso, più i membri approvati del mio club
     private List<Long> visibleAccountIds() {

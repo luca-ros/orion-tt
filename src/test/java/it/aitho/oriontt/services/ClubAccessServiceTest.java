@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -82,7 +83,86 @@ class ClubAccessServiceTest {
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
 
+    // ===== partite: conta il club in cui si è giocata, non quello dei giocatori di oggi =====
+
+    // Caso: un compagno ha giocato nel mio club e anche in quello di prima → vedo solo quella del mio club
+    @Test
+    void onlyVisible_mateChangedClub_hidesMatchesOfOldClub() {
+        givenMyMembership(1L);
+        Match here = matchOf(20L, 21L, 1L);
+        Match oldClub = matchOf(20L, 99L, 2L);
+
+        assertEquals(List.of(here), clubAccessService.onlyVisible(List.of(here, oldClub)));
+    }
+
+    // Caso: ho cambiato club → le mie partite di prima le vedo ancora
+    @Test
+    void onlyVisible_myOwnMatchOfOldClub_isKept() {
+        givenMyMembership(1L);
+        Match mine = matchOf(MY_ID, 99L, 2L);
+
+        assertEquals(List.of(mine), clubAccessService.onlyVisible(List.of(mine)));
+    }
+
+    // Caso: un giocatore è uscito dal mio club → la partita resta nello storico del club
+    @Test
+    void checkCanSeeMatch_playersLeftMyClub_passes() {
+        givenMyMembership(1L);
+        assertDoesNotThrow(() -> clubAccessService.checkCanSeeMatch(matchOf(98L, 99L, 1L)));
+    }
+
+    // Caso: partita di un altro club in cui non c'entro → 403
+    @Test
+    void checkCanSeeMatch_otherClub_throwsForbidden() {
+        givenMyMembership(1L);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> clubAccessService.checkCanSeeMatch(matchOf(20L, 99L, 2L)));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+    }
+
+    // Caso: senza club → la partita che creo non ha un club
+    @Test
+    void clubOf_withoutMembership_returnsNull() {
+        when(clubMembershipRepository.findByAccountId(MY_ID)).thenReturn(Optional.empty());
+        assertNull(clubAccessService.clubOf(MY_ID));
+    }
+
     // ===== helper =====
+
+    // sono membro approvato del club indicato
+    private void givenMyMembership(Long clubId) {
+        ClubMembership mine = new ClubMembership();
+        mine.setClub(clubWithId(clubId));
+        mine.setStatus(MembershipStatus.APPROVED);
+        when(currentAccount.id()).thenReturn(MY_ID);
+        when(clubMembershipRepository.findByAccountId(MY_ID)).thenReturn(Optional.of(mine));
+    }
+
+    // partita tra due account, giocata nel club indicato
+    private Match matchOf(Long account1, Long account2, Long clubId) {
+        Match match = new Match();
+        match.setPlayer1(playerWith(account1));
+        match.setPlayer2(playerWith(account2));
+        match.setClub(clubWithId(clubId));
+        return match;
+    }
+
+    // lenient: in alcuni casi il controllo si ferma prima di leggere tutti gli id
+    private Player playerWith(Long accountId) {
+        Account account = mock(Account.class);
+        lenient().when(account.getId()).thenReturn(accountId);
+        Player player = new Player();
+        player.setAccount(account);
+        return player;
+    }
+
+    private Club clubWithId(Long id) {
+        Club club = mock(Club.class);
+        lenient().when(club.getId()).thenReturn(id);
+        return club;
+    }
 
     // sono membro approvato del club 1, insieme all'account mateId
     private void givenMyClubHas(Long mateId) {

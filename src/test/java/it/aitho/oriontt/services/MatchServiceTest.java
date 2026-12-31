@@ -2,6 +2,7 @@ package it.aitho.oriontt.services;
 
 import it.aitho.oriontt.dto.CreateMatchRequestDTO;
 import it.aitho.oriontt.dto.UpdateSetRequestDTO;
+import it.aitho.oriontt.entities.Club;
 import it.aitho.oriontt.entities.Match;
 import it.aitho.oriontt.entities.MatchSet;
 import it.aitho.oriontt.entities.MatchStatus;
@@ -611,6 +612,8 @@ class MatchServiceTest {
     void createMatch_dateInRange_savesCreator(int daysAgo) {
         Player creator = getPlayerMock(3L);
         when(playerService.getPlayerByAccountIdOrThrow(ACCOUNT_ID)).thenReturn(creator);
+        Club club = new Club();
+        when(clubAccessService.clubOf(ACCOUNT_ID)).thenReturn(club);
         when(matchRepository.save(any(Match.class))).thenAnswer(call -> call.getArgument(0));
 
         matchService.createMatch(getRequestMock(daysAgo), ACCOUNT_ID);
@@ -619,6 +622,7 @@ class MatchServiceTest {
         ArgumentCaptor<Match> saved = ArgumentCaptor.forClass(Match.class);
         verify(matchRepository).save(saved.capture());
         assertEquals(creator, saved.getValue().getCreatedBy());
+        assertEquals(club, saved.getValue().getClub());   // il club in cui si gioca
         assertEquals(MatchStatus.SCHEDULED, saved.getValue().getStatus());
     }
 

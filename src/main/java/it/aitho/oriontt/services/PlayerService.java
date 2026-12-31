@@ -102,11 +102,12 @@ public class PlayerService {
         return buildMatchSummaries(id);
     }
 
-    // costruisce la lista delle partite di un giocatore, SENZA controlli (li fa chi lo chiama)
+    // costruisce la lista delle partite di un giocatore: i controlli sull'id li fa chi lo chiama
     private List<MatchSummaryDTO> buildMatchSummaries(Long id) {
 
         // cerco tutte le partite dove il giocatore (id) è player1 OPPURE player2
-        List<Match> matches = matchRepository.findByPlayer1IdOrPlayer2Id(id, id);
+        // il mio profilo: tutte · quello di un compagno: solo le partite che posso vedere
+        List<Match> matches = clubAccessService.onlyVisible(matchRepository.findByPlayer1IdOrPlayer2Id(id, id));
 
         // lista risultato: all'inizio vuota, la riempio nel ciclo
         List<MatchSummaryDTO> result = new ArrayList<>();

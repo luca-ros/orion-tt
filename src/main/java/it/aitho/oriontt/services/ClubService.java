@@ -7,6 +7,7 @@ import it.aitho.oriontt.repositories.ClubInvitationRepository;
 import it.aitho.oriontt.repositories.ClubMemberCount;
 import it.aitho.oriontt.repositories.ClubMembershipRepository;
 import it.aitho.oriontt.repositories.ClubRepository;
+import it.aitho.oriontt.repositories.MatchRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,17 +29,20 @@ public class ClubService {
     private final NotificationService notificationService;
     private final ClubAccessService clubAccessService;
     private final ClubInvitationRepository clubInvitationRepository;
+    private final MatchRepository matchRepository;
 
     public ClubService(ClubRepository clubRepository, AccountRepository accountRepository,
                        ClubMembershipRepository clubMembershipRepository, NotificationService notificationService,
                        ClubAccessService clubAccessService,
-                       ClubInvitationRepository clubInvitationRepository) {
+                       ClubInvitationRepository clubInvitationRepository,
+                       MatchRepository matchRepository) {
         this.clubRepository = clubRepository;
         this.accountRepository = accountRepository;
         this.clubMembershipRepository = clubMembershipRepository;
         this.notificationService = notificationService;
         this.clubAccessService = clubAccessService;
         this.clubInvitationRepository = clubInvitationRepository;
+        this.matchRepository = matchRepository;
     }
 
     // GET /api/clubs → elenco dei club in ordine alfabetico, ognuno col numero dei membri
@@ -309,6 +313,7 @@ public class ClubService {
         }
 
         clubInvitationRepository.deleteByClubId(club.getId());   // i link già mandati smettono di funzionare
+        matchRepository.detachClub(club.getId());                // le partite giocate restano ai giocatori
         clubMembershipRepository.delete(mine);
         clubRepository.delete(club);
     }

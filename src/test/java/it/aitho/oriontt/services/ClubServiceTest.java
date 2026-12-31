@@ -8,6 +8,7 @@ import it.aitho.oriontt.repositories.ClubInvitationRepository;
 import it.aitho.oriontt.repositories.ClubMemberCount;
 import it.aitho.oriontt.repositories.ClubMembershipRepository;
 import it.aitho.oriontt.repositories.ClubRepository;
+import it.aitho.oriontt.repositories.MatchRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -39,6 +40,8 @@ class ClubServiceTest {
     private ClubAccessService clubAccessService;
     @Mock
     private ClubInvitationRepository clubInvitationRepository;
+    @Mock
+    private MatchRepository matchRepository;
 
     @InjectMocks
     private ClubService clubService;
@@ -76,6 +79,7 @@ class ClubServiceTest {
         verify(notificationService).notifyClubJoinRejected(request.getAccount(), mine.getClub());
         verify(clubMembershipRepository).delete(request);
         verify(clubInvitationRepository).deleteByClubId(any());
+        verify(matchRepository).detachClub(any());   // le partite restano, senza club
         verify(clubMembershipRepository).delete(mine);
         verify(clubRepository).delete(mine.getClub());
     }

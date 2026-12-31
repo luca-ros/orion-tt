@@ -57,6 +57,12 @@ public class Match {
     @JoinColumn(name = "created_by_player_id")
     private Player createdBy;
 
+    // il club in cui si è giocata: si salva alla creazione e non cambia più, anche se un giocatore cambia club
+    // NULL se chi l'ha creata non aveva un club, o se il club è stato chiuso
+    @ManyToOne
+    @JoinColumn(name = "club_id")
+    private Club club;
+
 
     // conferma del risultato da parte di player1 (true = ha confermato)
     @Column(name = "player_1_confirmed")
@@ -184,6 +190,14 @@ public class Match {
 
     public void setCreatedBy(Player createdBy) {
         this.createdBy = createdBy;
+    }
+
+    public Club getClub() {
+        return club;
+    }
+
+    public void setClub(Club club) {
+        this.club = club;
     }
 
     // per i boolean il getter si chiama "is...", non "get..."

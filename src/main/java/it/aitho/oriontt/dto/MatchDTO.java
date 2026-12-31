@@ -36,12 +36,15 @@ public class MatchDTO {
     // annullamento: serve al frontend per mostrare il pulsante anche a chi ha creato la partita
     private MatchPlayerDTO createdBy;   // null nelle partite vecchie
 
+    // club in cui si è giocata: il frontend ci filtra classifica e partite del club · null = nessun club
+    private Long clubId;
+
     public MatchDTO(Long id, MatchStatus status, Date plannedDate, LocalDateTime finishedAt,
                     MatchPlayerDTO player1, MatchPlayerDTO player2, MatchPlayerDTO winner,
                     List<MatchSetDTO> sets,
                     MatchPlayerDTO closedBy, boolean player1Confirmed, boolean player2Confirmed,
                     boolean escalatedToAdmin, MatchPlayerDTO disputedBy, CloseReason closeReason,
-                    MatchPlayerDTO createdBy) {
+                    MatchPlayerDTO createdBy, Long clubId) {
         this.id = id;
         this.status = status;
         this.plannedDate = plannedDate;
@@ -57,6 +60,7 @@ public class MatchDTO {
         this.disputedBy = disputedBy;
         this.closeReason = closeReason;
         this.createdBy = createdBy;
+        this.clubId = clubId;
     }   // ← qui si CHIUDE il costruttore
 
     // Converte Match (Entity) → MatchDTO
@@ -86,7 +90,8 @@ public class MatchDTO {
                 match.isEscalatedToAdmin(),                //  chi decide la contestazione
                 MatchPlayerDTO.from(match.getDisputedBy()),//  chi ha rifiutato (null se mai contestata)
                 match.getCloseReason(),                    //  come si è chiusa
-                MatchPlayerDTO.from(match.getCreatedBy())  //  chi l'ha creata (null nelle partite vecchie)
+                MatchPlayerDTO.from(match.getCreatedBy()), //  chi l'ha creata (null nelle partite vecchie)
+                match.getClub() == null ? null : match.getClub().getId()
         );
     }
 
@@ -106,4 +111,5 @@ public class MatchDTO {
     public MatchPlayerDTO getDisputedBy() { return disputedBy; }
     public CloseReason getCloseReason() { return closeReason; }
     public MatchPlayerDTO getCreatedBy() { return createdBy; }
+    public Long getClubId() { return clubId; }
 }

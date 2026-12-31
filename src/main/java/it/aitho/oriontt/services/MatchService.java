@@ -44,7 +44,7 @@ public class MatchService {
         this.clubAccessService = clubAccessService;
     }
 
-    // Le partite del mio club (senza club: solo le mie)
+    // Le partite del mio club, più le mie giocate altrove (senza club: solo le mie)
     public List<Match> getAllMatches() {
         return clubAccessService.visibleMatches();
     }
@@ -105,6 +105,7 @@ public class MatchService {
         match.setPlannedDate(request.getPlannedDate());
         match.setStatus(MatchStatus.SCHEDULED);
         match.setCreatedBy(playerService.getPlayerByAccountIdOrThrow(accountId));
+        match.setClub(clubAccessService.clubOf(accountId));   // il club di oggi: resta questo per sempre
 
         return matchRepository.save(match).getId();
     }
